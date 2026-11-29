@@ -7,6 +7,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 
 import { ACTION_DONE } from '../notify';
 import { RoutineProvider, useRoutines } from '../store';
+import { WorkoutProvider } from '../workoutStore';
 import { useTheme } from '../theme';
 
 // 앱이 열려 있을 때도 알림을 보여 준다 (소리는 '소리' 방식 채널일 때만)
@@ -72,6 +73,9 @@ function Shell() {
         <Stack.Screen name="routine/[id]" options={{ title: '루틴', presentation: 'modal' }} />
         <Stack.Screen name="log/[id]" options={{ title: '기록', presentation: 'modal' }} />
         <Stack.Screen name="routine-stats/[id]" options={{ title: '루틴 통계' }} />
+        <Stack.Screen name="workout/[date]" options={{ title: '운동 기록' }} />
+        <Stack.Screen name="workout/pick" options={{ title: '종목 고르기', presentation: 'modal' }} />
+        <Stack.Screen name="workout/exercise/[id]" options={{ title: '종목 기록' }} />
         <Stack.Screen name="settings/backup" options={{ title: '백업 · 내보내기' }} />
         <Stack.Screen name="add" options={{ headerShown: false }} />
         <Stack.Screen name="log/index" options={{ headerShown: false }} />
@@ -87,7 +91,9 @@ export default function Root() {
   return (
     <SafeAreaProvider>
       <RoutineProvider>
-        <Shell />
+        <WorkoutProvider>
+          <Shell />
+        </WorkoutProvider>
       </RoutineProvider>
     </SafeAreaProvider>
   );

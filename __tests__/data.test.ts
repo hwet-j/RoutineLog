@@ -76,3 +76,53 @@ test('백업: 기본값 보정(옛 필드 누락)', () => {
   expect(back.routines[0].notify_style).toBeNull();
   expect(back.logs[0].source).toBe('app');
 });
+
+describe('운동 기록 백업 (v2)', () => {
+  const part = () => ({
+    exercises: [{ id: 'ex_u_1', name: '내 운동', equip: 'cable', muscle: 'back', metric: 'reps', builtin: 0, archived: 0, created_at: '2026-11-01T00:00:00Z' }],
+    workouts: [{ id: 'w1', date: '2026-11-27', title: null, note: '좋음', created_at: '2026-11-27T09:00:00Z' }],
+    sets: [
+      { id: 's1', workout_id: 'w1', exercise_id: 'ex_bench_press', set_no: 1, weight: 60, reps: 8, warmup: 0, note: null, done_at: '2026-11-27T09:10:00Z' },
+      { id: 's2', workout_id: 'w1', exercise_id: 'ex_u_1', set_no: 1, weight: 30, reps: 12, warmup: 1, note: null, done_at: '2026-11-27T09:20:00Z' },
+    ],
+  });
+  const json = (mut?: (b: any) => void) => {
+    const b = JSON.parse(JSON.stringify(makeBackup({ routines: [], times: [], logs: [] }, new Date(2026, 10, 27), part() as never)));
+    mut?.(b);
+    return JSON.stringify(b);
+  };
+
+  test('왕복: 운동·세트·직접 만든 종목이 그대로', () => {
+    const b = parseBackup(json());
+    expect(b.version).toBe(2);
+    expect(b.workouts).toHaveLength(1);
+    expect(b.workoutSets?.map((s) => s.id)).toEqual(['s1', 's2']);
+    expect(b.exercises?.[0]).toMatchObject({ id: 'ex_u_1', builtin: 0 });
+  });
+
+  test('예전(v1) 백업과 운동이 없는 백업은 운동 부분이 없어서, 복원해도 운동 기록을 건드리지 않는다', () => {
+    const old = JSON.parse(json());
+    delete old.workouts; delete old.exercises; delete old.workoutSets; old.version = 1;
+    const b = parseBackup(JSON.stringify(old));
+    expect(b.workouts).toBeUndefined();
+  });
+
+  test.each([
+    ['없는 운동의 세트', (b: any) => { b.workoutSets[0].workout_id = 'zzz'; }],
+    ['없는 직접 종목의 세트', (b: any) => { b.workoutSets[1].exercise_id = 'ex_u_999'; }],
+    ['잘못된 내장 종목 id', (b: any) => { b.workoutSets[0].exercise_id = 'Bad Id!'; }],
+    ['음수 무게', (b: any) => { b.workoutSets[0].weight = -1; }],
+    ['횟수 0', (b: any) => { b.workoutSets[0].reps = 0; }],
+    ['같은 날짜 운동 중복', (b: any) => { b.workouts.push({ ...b.workouts[0], id: 'w2' }); }],
+    ['세트 id 중복', (b: any) => { b.workoutSets[1].id = 's1'; }],
+    ['잘못된 기구', (b: any) => { b.exercises[0].equip = 'laser'; }],
+    ['날짜 형식 오류', (b: any) => { b.workouts[0].date = '2026/11/27'; }],
+    ['운동이 배열이 아님', (b: any) => { b.workouts = 'x'; }],
+  ])('잘못된 운동 백업은 거부: %s', (_name, mut) => {
+    expect(() => parseBackup(json(mut))).toThrow();
+  });
+
+  test('더 새로운 버전의 백업은 거부', () => {
+    expect(() => parseBackup(json((b) => { b.version = 3; }))).toThrow(/업데이트/);
+  });
+});

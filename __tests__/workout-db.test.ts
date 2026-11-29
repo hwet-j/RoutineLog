@@ -1,0 +1,134 @@
+/**
+ * 운동 기록 DB 계층을 진짜 SQLite(node:sqlite)로 검증한다: 스키마 제약, 내장 종목 채우기, 세트 추가/삭제/번호 정리, 빈 운동 정리, 백업 복원.
+ * node:sqlite 가 없는 Node(22.5 미만)에서는 건너뛴다.
+ */
+import { makeBackup, parseBackup } from '../src/lib/backup';
+import { SCHEMA_V1, SCHEMA_V3 } from '../src/db/schema';
+import { BUILTIN_EXERCISES } from '../src/lib/workout';
+
+let DatabaseSync: (new (path: string) => { exec(sql: string): void; prepare(sql: string): { all(...a: unknown[]): unknown[]; get(...a: unknown[]): unknown; run(...a: unknown[]): { changes: number | bigint; lastInsertRowid: number | bigint } } }) | null = null;
+try {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  DatabaseSync = require('node:sqlite').DatabaseSync;
+} catch {
+  DatabaseSync = null;
+}
+const d = DatabaseSync ? describe : describe.skip;
+
+/** 앱의 Database 와 같은 메서드만 가진 얇은 어댑터 */
+function open() {
+  const raw = new DatabaseSync!(':memory:');
+  raw.exec('PRAGMA foreign_keys = ON');
+  const norm = (p: unknown[]) => (p.length === 1 && Array.isArray(p[0]) ? (p[0] as unknown[]) : p).map((x) => (x === undefined ? null : typeof x === 'boolean' ? Number(x) : x));
+  const db = {
+    execAsync: async (sql: string) => raw.exec(sql),
+    runAsync: async (sql: string, ...p: unknown[]) => { const r = raw.prepare(sql).run(...norm(p)); return { changes: Number(r.changes), lastInsertRowId: Number(r.lastInsertRowid) }; },
+    getAllAsync: async (sql: string, ...p: unknown[]) => raw.prepare(sql).all(...norm(p)),
+    getFirstAsync: async (sql: string, ...p: unknown[]) => raw.prepare(sql).get(...norm(p)) ?? null,
+    withTransactionAsync: async (fn: () => Promise<void>) => { raw.exec('BEGIN'); try { await fn(); raw.exec('COMMIT'); } catch (e) { raw.exec('ROLLBACK'); throw e; } },
+    withExclusiveTransactionAsync: async (fn: (tx: unknown) => Promise<void>) => { raw.exec('BEGIN'); try { await fn(db); raw.exec('COMMIT'); } catch (e) { raw.exec('ROLLBACK'); throw e; } },
+  };
+  raw.exec(SCHEMA_V1);
+  raw.exec(SCHEMA_V3);
+  return { db: db as never, raw };
+}
+
+d('운동 DB', () => {
+  // 지연 import: node:sqlite 가 없으면 건너뛰므로 describe 안에서만 불러온다
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const repo = () => require('../src/db/workoutRepo') as typeof import('../src/db/workoutRepo');
+
+  test('내장 종목 채우기: 처음 한 번 채우고, 다시 해도 중복되지 않고, 직접 만든 종목은 건드리지 않는다', async () => {
+    const { db } = open();
+    const r = repo();
+    await r.seedExercises(db);
+    await r.seedExercises(db);
+    const all = (await (db as { getAllAsync(s: string): Promise<{ id: string }[]> }).getAllAsync('SELECT id FROM exercises')).map((x) => x.id);
+    expect(all.length).toBe(BUILTIN_EXERCISES.length);
+    const mine = await r.addExercise(db, { name: '내 운동', equip: 'dumbbell', muscle: 'arms' });
+    await r.seedExercises(db);
+    expect(mine).toMatch(/^ex_u_/);
+    const data = await r.loadWorkoutData(db, '2026-11-30');
+    expect(data.exercises.some((e) => e.id === mine && e.builtin === 0)).toBe(true);
+    expect(data.exercises.find((e) => e.id === 'ex_bench_press')).toMatchObject({ name: '벤치프레스', builtin: 1 });
+  });
+
+  test('세트 추가: 하루 한 운동에 종목별 세트 번호가 이어지고, 삭제하면 번호를 다시 매기며, 비면 운동도 지운다', async () => {
+    const { db } = open();
+    const r = repo();
+    await r.seedExercises(db);
+    const w1 = await r.ensureWorkout(db, '2026-11-30');
+    expect(await r.ensureWorkout(db, '2026-11-30')).toBe(w1); // 하루 하나
+    const a = await r.addSet(db, { workoutId: w1, exerciseId: 'ex_bench_press', weight: 60, reps: 8 });
+    const b = await r.addSet(db, { workoutId: w1, exerciseId: 'ex_bench_press', weight: 60, reps: 7 });
+    await r.addSet(db, { workoutId: w1, exerciseId: 'ex_deadlift', weight: 100, reps: 5 });
+    await r.addSet(db, { workoutId: w1, exerciseId: 'ex_bench_press', weight: 40, reps: 10, warmup: true });
+    let data = await r.loadWorkoutData(db, '2026-11-30');
+    expect(data.sets.filter((s) => s.exercise_id === 'ex_bench_press').map((s) => s.set_no).sort()).toEqual([1, 2, 3]);
+    expect(data.sets.find((s) => s.exercise_id === 'ex_deadlift')?.set_no).toBe(1);
+    expect(data.sets.find((s) => s.weight === 40)?.warmup).toBe(1);
+    await r.deleteSet(db, a);
+    data = await r.loadWorkoutData(db, '2026-11-30');
+    expect(data.sets.filter((s) => s.exercise_id === 'ex_bench_press').map((s) => s.set_no).sort()).toEqual([1, 2]);
+    await r.updateSet(db, b, { weight: 62.5, reps: 6 });
+    expect((await r.loadWorkoutData(db, '2026-11-30')).sets.find((s) => s.id === b)).toMatchObject({ weight: 62.5, reps: 6 });
+    await r.removeExerciseFromWorkout(db, w1, 'ex_bench_press');
+    expect((await r.loadWorkoutData(db, '2026-11-30')).sets.map((s) => s.exercise_id)).toEqual(['ex_deadlift']);
+    await r.deleteSet(db, (await r.loadWorkoutData(db, '2026-11-30')).sets[0].id);
+    expect((await r.loadWorkoutData(db, '2026-11-30')).workouts).toEqual([]); // 세트도 메모도 없으면 운동도 사라짐
+  });
+
+  test('메모가 있는 운동은 세트를 다 지워도 남는다', async () => {
+    const { db } = open();
+    const r = repo();
+    await r.seedExercises(db);
+    const w = await r.ensureWorkout(db, '2026-11-29');
+    await r.setWorkoutNote(db, w, { note: '컨디션 좋음' });
+    const s = await r.addSet(db, { workoutId: w, exerciseId: 'ex_squat', weight: 80, reps: 5 });
+    await r.deleteSet(db, s);
+    expect((await r.loadWorkoutData(db, '2026-11-30')).workouts[0]).toMatchObject({ date: '2026-11-29', note: '컨디션 좋음' });
+  });
+
+  test('스키마 제약: 알 수 없는 기구·부위, 없는 종목, 같은 날짜 운동 중복은 거부', async () => {
+    const { db, raw } = open();
+    const r = repo();
+    await r.seedExercises(db);
+    expect(() => raw.prepare("INSERT INTO exercises(id,name,equip,muscle,created_at) VALUES('x','x','laser','chest','t')").run()).toThrow();
+    expect(() => raw.prepare("INSERT INTO exercises(id,name,equip,muscle,created_at) VALUES('y','y','barbell','neck','t')").run()).toThrow();
+    const w = await r.ensureWorkout(db, '2026-11-30');
+    expect(() => raw.prepare("INSERT INTO workout_sets(id,workout_id,exercise_id,set_no,weight,reps,done_at) VALUES('s','" + w + "','ex_없음',1,1,1,'t')").run()).toThrow();
+    expect(() => raw.prepare("INSERT INTO workouts(id,date,created_at) VALUES('dup','2026-11-30','t')").run()).toThrow();
+  });
+
+  test('운동 삭제는 세트도 함께 지운다', async () => {
+    const { db, raw } = open();
+    const r = repo();
+    await r.seedExercises(db);
+    const w = await r.ensureWorkout(db, '2026-11-28');
+    await r.addSet(db, { workoutId: w, exerciseId: 'ex_squat', weight: 80, reps: 5 });
+    await r.deleteWorkout(db, w);
+    expect(raw.prepare('SELECT COUNT(*) AS n FROM workout_sets').get()).toEqual({ n: 0 });
+  });
+
+  test('백업 왕복: 만들고 → 검증 → 지우고 → 복원하면 같은 기록이 돌아온다 (직접 만든 종목 포함)', async () => {
+    const { db } = open();
+    const r = repo();
+    await r.seedExercises(db);
+    const mine = await r.addExercise(db, { name: '내 운동', equip: 'cable', muscle: 'back' });
+    const w = await r.ensureWorkout(db, '2026-11-27');
+    await r.addSet(db, { workoutId: w, exerciseId: 'ex_bench_press', weight: 60, reps: 8 });
+    await r.addSet(db, { workoutId: w, exerciseId: mine, weight: 30, reps: 12 });
+    const part = await r.allWorkoutData(db);
+    expect(part.exercises.map((e) => e.id)).toEqual([mine]); // 내장 종목은 백업에 넣지 않는다
+    const text = JSON.stringify(makeBackup({ routines: [], times: [], logs: [] }, new Date(2026, 10, 30), part));
+    const parsed = parseBackup(text);
+    expect(parsed.version).toBe(2);
+    expect(parsed.workoutSets).toHaveLength(2);
+    await r.wipeWorkouts(db as never);
+    expect((await r.allWorkoutData(db)).sets).toEqual([]);
+    await r.restoreWorkoutData(db as never, { exercises: parsed.exercises, workouts: parsed.workouts, sets: parsed.workoutSets });
+    const back = await r.loadWorkoutData(db, '2026-11-30');
+    expect(back.sets.map((s) => [s.exercise_id, s.weight, s.reps]).sort()).toEqual([['ex_bench_press', 60, 8], [mine, 30, 12]].sort());
+    expect(back.exercises.some((e) => e.id === mine)).toBe(true);
+  });
+});

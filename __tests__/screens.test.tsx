@@ -57,6 +57,8 @@ jest.mock('expo-notifications', () => ({
 jest.mock('../src/db', () => ({ getDb: async () => ({}), getRecovery: () => null, listCorruptFiles: async () => [], deleteCorruptFile: async () => true }));
 jest.mock('../src/db/repo', () => ({ listLogs: async () => mockLogs(), allLogs: async () => mockLogs(), duplicateRoutine: jest.fn(), insertRoutine: jest.fn(), updateRoutine: jest.fn(), updateLog: jest.fn(), upsertLog: jest.fn(), restoreBackup: jest.fn(), wipeAll: jest.fn() }));
 const mockLogs = () => L;
+jest.mock('../src/db/workoutRepo', () => ({ allWorkoutData: async () => ({ exercises: [], workouts: [], sets: [] }), seedExercises: async () => {} }));
+jest.mock('../src/workoutStore', () => ({ useWorkouts: () => mockW, WorkoutProvider: ({ children }: { children: React.ReactNode }) => children }));
 jest.mock('@react-native-community/datetimepicker', () => 'DateTimePicker');
 
 const render = async (el: React.ReactElement) => {
@@ -174,4 +176,88 @@ test('백업 화면', async () => {
   const s = text(await render(<Backup />));
   expect(s).toContain('백업 (JSON)');
   expect(s).toContain('CSV');
+});
+
+
+// ---- 운동
+const { BUILTIN_EXERCISES: BX } = require('../src/lib/workout');
+const WEX = BX.map((e: object) => ({ ...e, created_at: '2026-01-01T00:00:00Z' }));
+const WW = [
+  { id: 'w1', date: '2026-11-27', title: null, note: null, created_at: '' },
+  { id: 'w0', date: '2026-11-25', title: null, note: '컨디션 좋음', created_at: '' },
+];
+const WS = [
+  { id: 'a1', workout_id: 'w0', exercise_id: 'ex_bench_press', set_no: 1, weight: 60, reps: 8, warmup: 0, note: null, done_at: '2026-11-25T10:00:00Z' },
+  { id: 'a2', workout_id: 'w0', exercise_id: 'ex_deadlift', set_no: 1, weight: 100, reps: 5, warmup: 0, note: null, done_at: '2026-11-25T10:20:00Z' },
+  { id: 'b1', workout_id: 'w1', exercise_id: 'ex_bench_press', set_no: 1, weight: 62.5, reps: 8, warmup: 0, note: null, done_at: '2026-11-27T10:00:00Z' },
+];
+const mockW = {
+  ready: true, exercises: WEX, workouts: WW, sets: WS,
+  exerciseById: new Map(WEX.map((e: { id: string }) => [e.id, e])),
+  workoutOn: (d: string) => WW.find((w) => w.date === d),
+  setsOn: (d: string) => { const w = WW.find((x) => x.date === d); return w ? WS.filter((x) => x.workout_id === w.id) : []; },
+  draftsOn: (d: string) => (d === '2026-11-27' ? ['ex_squat'] : []),
+  addDraft: jest.fn(), dropDraft: jest.fn(), addSetTo: jest.fn(async () => 'new'), editSet: jest.fn(), removeSet: jest.fn(), removeExercise: jest.fn(), removeWorkoutOn: jest.fn(),
+  saveNote: jest.fn(), createExercise: jest.fn(async () => 'ex_u_1'), setExerciseArchived: jest.fn(), reloadWorkouts: jest.fn(),
+};
+
+test('운동 탭: 오늘 종목 카드(세트·최고 기록·초안 종목), 요약, 지난 운동', async () => {
+  const Workout = require('../src/app/(tabs)/workout').default;
+  const s = text(await render(<Workout />));
+  expect(s).toContain('운동');
+  expect(s).toContain('벤치프레스');
+  expect(s).toContain('62.5kg × 8');
+  expect(s).toContain('🏆'); // 60×8 보다 무거워서 최고 기록
+  expect(s).toContain('스쿼트'); // 세트 없이 골라 둔 종목
+  expect(s).toContain('지난번 60kg × 8'); // 지난 기록 불러오기
+  expect(s).toContain('1세트 추가');
+  expect(s).toContain('쉬는 시간');
+  expect(s).toContain('지난 운동');
+  expect(s).toContain('11월 25일 (수)');
+  expect(s).toContain('벤치프레스 · 데드리프트');
+});
+
+test('운동 탭: 세트 추가를 누르면 입력값으로 저장한다', async () => {
+  const Workout = require('../src/app/(tabs)/workout').default;
+  const r = await render(<Workout />);
+  const btn = r.root.findAll((n: renderer.ReactTestInstance) => typeof n.props.onPress === 'function' && n.props.accessibilityLabel === '2세트 추가');
+  expect(btn.length).toBeGreaterThan(0);
+  mockW.addSetTo.mockClear();
+  await act(async () => { await btn[0].props.onPress(); });
+  // 벤치프레스: 방금 62.5kg × 8 → 같은 값이 다음 세트의 기본값으로 채워져 있다 (2번째 세트)
+  expect(mockW.addSetTo).toHaveBeenCalledTimes(1);
+  expect(mockW.addSetTo.mock.calls[0].slice(0, 4)).toEqual(['2026-11-27', 'ex_bench_press', 62.5, 8]);
+});
+
+test('운동 기록(지난 날짜)과 종목 기록 화면', async () => {
+  const Day = require('../src/app/workout/[date]').default;
+  mockParams = { date: '2026-11-25' };
+  const d = text(await render(<Day />));
+  expect(d).toContain('벤치프레스');
+  expect(d).toContain('데드리프트');
+  expect(d).toContain('100kg × 5');
+  const memo = (await render(<Day />)).root.findAll((n: renderer.ReactTestInstance) => n.props.accessibilityLabel === '운동 메모');
+  expect(memo[0].props.value).toBe('컨디션 좋음');
+  const Ex = require('../src/app/workout/exercise/[id]').default;
+  mockParams = { id: 'ex_bench_press' };
+  const e = text(await render(<Ex />));
+  expect(e).toContain('가슴 · 바벨');
+  expect(e).toContain('가장 무겁게');
+  expect(e).toContain('62.5kg × 8');
+  expect(e).toContain('추정 1RM');
+  expect(e).toContain('운동일별 최고 무게');
+  mockParams = { id: 'ex_squat' };
+  expect(text(await render(<Ex />))).toContain('아직 이 종목의 기록이 없어요');
+});
+
+test('종목 고르기: 목록·최근 종목·검색', async () => {
+  const Pick = require('../src/app/workout/pick').default;
+  mockParams = { date: '2026-11-27' };
+  const s = text(await render(<Pick />));
+  expect(s).toContain('최근에 한 종목');
+  expect(s).toContain('벤치프레스');
+  expect(s).toContain('데드리프트');
+  expect(s).toContain('새 종목 직접 만들기');
+  expect(s).toContain('바벨');
+  expect(s).toContain('덤벨');
 });

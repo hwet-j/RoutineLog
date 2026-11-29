@@ -4,6 +4,7 @@ import { uid } from '../lib/id';
 import type { Backup } from '../lib/backup';
 import type { Log, LogSource, LogStatus, Routine, RoutineTime, Snapshot } from '../lib/types';
 import { addDays } from '../lib/dates';
+import { restoreWorkoutData, wipeWorkouts } from './workoutRepo';
 
 export async function kvGet(db: SQLiteDatabase, key: string): Promise<string | null> {
   const r = await db.getFirstAsync<{ value: string }>('SELECT value FROM kv WHERE key = ?', key);
@@ -174,6 +175,8 @@ export async function restoreBackup(db: SQLiteDatabase, b: Backup) {
         l.id, l.routine_id, l.date, l.slot, l.status, l.count, l.value, l.note, l.logged_at, l.source, l.source_ref,
       );
     }
+    // 운동 기록은 백업에 들어 있을 때만 교체한다 (예전 v1 백업을 복원해도 운동 기록은 그대로)
+    if (b.workouts) await restoreWorkoutData(tx, { exercises: b.exercises ?? [], workouts: b.workouts, sets: b.workoutSets ?? [] });
   });
 }
 
@@ -182,5 +185,6 @@ export async function wipeAll(db: SQLiteDatabase) {
     await tx.runAsync('DELETE FROM logs');
     await tx.runAsync('DELETE FROM routine_times');
     await tx.runAsync('DELETE FROM routines');
+    await wipeWorkouts(tx);
   });
 }

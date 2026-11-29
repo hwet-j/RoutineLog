@@ -1,7 +1,8 @@
 import { requireNativeModule } from 'expo';
 
 import { Database, type NativeDb } from './native';
-import { MIGRATE_V2, SCHEMA_V1, SCHEMA_VERSION } from './schema';
+import { MIGRATE_V2, SCHEMA_V1, SCHEMA_V3, SCHEMA_VERSION } from './schema';
+import { seedExercises } from './workoutRepo';
 
 export const DB_NAME = 'routinelog.db';
 export type { Database } from './native';
@@ -37,15 +38,14 @@ export const deleteCorruptFile = (name: string) => native.deleteCorrupt(name);
 async function migrate(db: Database) {
   const row = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
   const v = row?.user_version ?? 0;
-  if (v < 1) {
+  if (v < SCHEMA_VERSION) {
     await db.withExclusiveTransactionAsync(async (tx) => {
-      await tx.execAsync(SCHEMA_V1);
-    });
-    await db.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);
-  } else if (v < 2) {
-    await db.withExclusiveTransactionAsync(async (tx) => {
-      await tx.execAsync(MIGRATE_V2);
+      if (v < 1) await tx.execAsync(SCHEMA_V1);
+      else if (v < 2) await tx.execAsync(MIGRATE_V2);
+      if (v < 3) await tx.execAsync(SCHEMA_V3);
     });
     await db.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);
   }
+  // 내장 종목은 새 버전에서 늘어날 수 있어 시작할 때마다 빠진 것만 채운다
+  await seedExercises(db);
 }
