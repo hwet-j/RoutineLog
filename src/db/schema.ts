@@ -1,6 +1,6 @@
 // journal_mode·busy_timeout·foreign_keys 는 네이티브 모듈(SharedDb)이 연결을 열 때 설정한다
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 /** v1→v2: 슬롯 유니크 인덱스를 부분 인덱스로 교체 (같은 밀리초의 습관 로그가 충돌하지 않게. 비서 제공자와 같은 정의) */
 export const MIGRATE_V2 = `
@@ -45,4 +45,27 @@ CREATE INDEX IF NOT EXISTS logs_date ON logs(date DESC);
 CREATE INDEX IF NOT EXISTS logs_routine ON logs(routine_id, date);
 CREATE INDEX IF NOT EXISTS times_routine ON routine_times(routine_id);
 CREATE TABLE IF NOT EXISTS kv(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+`;
+
+/**
+ * v3: 운동(헬스) 기록. 앱만 쓰는 테이블이라 비서 제공자와 같은 스키마를 맞출 필요는 없다 (제공자는 이 테이블을 읽지 않는다).
+ * 내장 종목은 앱이 시작할 때마다 INSERT OR IGNORE 로 채운다 (id 고정).
+ */
+export const SCHEMA_V3 = `
+CREATE TABLE IF NOT EXISTS exercises(
+  id TEXT PRIMARY KEY, name TEXT NOT NULL,
+  equip TEXT NOT NULL CHECK(equip IN ('barbell','dumbbell','machine','cable','bodyweight','other')),
+  muscle TEXT NOT NULL CHECK(muscle IN ('chest','back','shoulder','legs','arms','core')),
+  metric TEXT NOT NULL DEFAULT 'reps' CHECK(metric IN ('reps','seconds')),
+  builtin INTEGER NOT NULL DEFAULT 0, archived INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS workouts(
+  id TEXT PRIMARY KEY, date TEXT NOT NULL, title TEXT, note TEXT, created_at TEXT NOT NULL);
+CREATE UNIQUE INDEX IF NOT EXISTS workouts_date ON workouts(date);
+CREATE TABLE IF NOT EXISTS workout_sets(
+  id TEXT PRIMARY KEY, workout_id TEXT NOT NULL REFERENCES workouts(id) ON DELETE CASCADE,
+  exercise_id TEXT NOT NULL REFERENCES exercises(id),
+  set_no INTEGER NOT NULL, weight REAL NOT NULL DEFAULT 0, reps INTEGER NOT NULL,
+  warmup INTEGER NOT NULL DEFAULT 0, note TEXT, done_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS wsets_workout ON workout_sets(workout_id);
+CREATE INDEX IF NOT EXISTS wsets_exercise ON workout_sets(exercise_id);
 `;
