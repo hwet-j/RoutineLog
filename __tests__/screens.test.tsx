@@ -212,7 +212,7 @@ test('운동 탭: 오늘 종목 카드(세트·최고 기록·초안 종목), �
   expect(s).toContain('지난번 60kg × 8'); // 지난 기록 불러오기
   expect(s).toContain('1세트 추가');
   expect(s).toContain('쉬는 시간');
-  expect(s).toContain('지난 운동');
+  expect(s).toContain('날짜별 기록');
   expect(s).toContain('11월 25일 (수)');
   expect(s).toContain('벤치프레스 · 데드리프트');
 });

@@ -1,12 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { MonthGrid } from '../../components/MonthGrid';
 import { Card, SectionLabel, Title } from '../../components/ui';
 import { WorkoutDay } from '../../components/workout/WorkoutDay';
-import { fmtDateKo } from '../../lib/dates';
+import { fmtDateKo, monthKey } from '../../lib/dates';
 import { fmtVolume, groupByExercise, MUSCLE_LABEL, MUSCLES, summarize, weekSummary } from '../../lib/workout';
 import { useRoutines } from '../../store';
 import { useTheme } from '../../theme';
@@ -18,9 +19,11 @@ export default function WorkoutScreen() {
   const { today } = useRoutines();
   const { workouts, sets, exercises, exerciseById } = useWorkouts();
   const week = useMemo(() => weekSummary(workouts, sets, exercises, today), [workouts, sets, exercises, today]);
+  const [month, setMonth] = useState(monthKey(today));
+  const logged = useMemo(() => new Set(workouts.filter((w) => sets.some((s) => s.workout_id === w.id)).map((w) => w.date)), [workouts, sets]);
   const past = useMemo(
-    () => workouts.filter((w) => w.date < today && sets.some((s) => s.workout_id === w.id)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 20),
-    [workouts, sets, today],
+    () => workouts.filter((w) => w.date.startsWith(month) && w.date !== today && sets.some((s) => s.workout_id === w.id)).sort((a, b) => b.date.localeCompare(a.date)),
+    [workouts, sets, today, month],
   );
 
   return (
@@ -41,9 +44,13 @@ export default function WorkoutScreen() {
           </Card>
         )}
         <WorkoutDay date={today} />
+        <SectionLabel>날짜별 기록 (날짜를 누르면 그날 기록·추가)</SectionLabel>
+        <MonthGrid month={month} ratio={(d) => (logged.has(d) ? 1 : null)} selected={null} today={today}
+          onSelect={(d) => { if (d) router.push({ pathname: '/workout/[date]', params: { date: d } }); }}
+          onMonth={(d) => { const [y, m] = month.split('-').map(Number); const n = new Date(y, m - 1 + d, 1); setMonth(`${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}`); }} />
         {past.length > 0 && (
           <View style={{ gap: 8 }}>
-            <SectionLabel>지난 운동</SectionLabel>
+            <SectionLabel>{month.replace('-', '년 ')}월 운동 기록</SectionLabel>
             {past.map((w) => {
               const ws = sets.filter((s) => s.workout_id === w.id);
               const sum = summarize(ws, exercises);
