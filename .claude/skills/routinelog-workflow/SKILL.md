@@ -1,13 +1,38 @@
 ---
 name: routinelog-workflow
-description: routinelog 앱(Expo, hwet-j 개인 앱 모음 중 하나)을 수정·빌드할 때 읽는 작업 규칙. 코드 변경, 테스트, APK 빌드, 커밋/PR 전에 사용.
+description: RoutineLog(복약·영양제·습관·운동 기록, com.hwetj.routinelog, Expo SDK 58 + SQLite)를 수정할 때 읽는 작업 규칙. DB 스키마, 스케줄/알림, 비서 제공자, 운동 기록, 빌드 전에 사용.
 ---
 
-# routinelog 작업 규칙
-- Expo SDK 58 / TypeScript. 로컬 저장은 expo-sqlite, 외부 앱 연동은 `modules/` 의 provider 모듈. 구조는 `README.md`·`docs/` 를 먼저 읽는다.
-- 확인: `npm test`, `npm run typecheck`, `npm run lint` (CI 에 에뮬레이터 테스트도 있음). 변경한 동작에는 `__tests__`/`tests` 에 테스트를 추가한다.
-- APK 는 `.github/workflows/build-apk.yml` 로 빌드된다. 머지 후 main 빌드를 확인하고, 비서 앱 `all-apps.yml` 로 전체 빌드를 다시 돌린다.
-- 비서 앱(com.hwetj.assistant)과 데이터를 주고받는 경우 개인정보(연락처·계좌·메모)를 응답에 넣지 않고, 쓰기는 사용자가 확인하는 폼을 기본으로 한다.
+# RoutineLog 작업 규칙
+복약·영양제 알림과 습관·운동 기록 앱. 캘린더 앱과는 별개. 데이터는 기기 SQLite(`routinelog.db`).
+
+## 구조
+- `src/lib/` 순수 로직: `schedule`(매일·요일·N일마다·주 N회), `streak`, `stats`, `notifyPlan`, `channels`(소리/진동/조용히 알림 채널), `workout`, `backup`, `csv`, `dates`.
+- `src/db/` `schema.ts`, `repo.ts`, `workoutRepo.ts`, `native.ts`(JS 래퍼). `src/store.tsx`, `src/workoutStore.tsx`. `src/notify.ts` 알림 예약.
+- `src/app/` 라우트: `(tabs)`, `today`, `log`, `routine`, `routine-stats`, `workout`, `settings`, `add`.
+- `modules/assistant-share/` Kotlin: `AssistantShareProvider`, `RoutineApi`/`RoutineSql`, `SharedDb`, `RoutineDbModule`.
+- 딥링크 `routinelog://` (README 참조).
+
+## DB / 비서 제공자 — 가장 위험한 부분
+- **expo-sqlite 를 쓰지 않는다.** 앱은 `RoutineDbModule` → `SharedDb` 의 단일 연결로 SQL 을 실행하고 제공자도 같은 연결을 쓴다. 연결은 프로세스 수명 동안 하나, 닫지 않음, WAL 없음. 모든 DB 작업은 단일 스레드 실행기 + 하나의 `Semaphore`(10초 안에 못 얻으면 `busy`, JS 트랜잭션은 60초 안전장치).
+- 시작 시 `quick_check` 실패하면 DB 를 `routinelog.db.corrupt-<시각>` 로 이름만 바꿔 보존하고 새로 만든다. 손상 파일을 지우지 않는다.
+- 규칙 변경 순서: ① `docs/provider-sql.md` ② `tests/provider/routine.py` + 테스트 ③ Kotlin. Kotlin 은 이 환경에서 못 돌리므로 Python 참조 구현이 기준.
+- 스키마를 바꾸면 `src/db/schema.ts` 와 `tests/provider/schema.py` 를 같이 고친다 (`__tests__/schema-parity.test.ts` 가 비교; `times_routine` 인덱스와 `routines.notify_style` 는 앱 전용). `logs_slot` 은 표현식 인덱스가 아니라 **부분 인덱스** `WHERE slot IS NOT NULL` 이다. 슬롯 없는 복약 루틴의 하루 1회는 코드가 `slot IS NULL` 로 지킨다.
+- 제공자: authority `com.hwetj.routinelog.assistant`, 호출자가 `com.hwetj.assistant` 일 때만(그 외 `forbidden`). 메서드 `ping`(DB 안 염)·`query`·`log`·`undo`. 오류 코드 `forbidden no_db unknown_method invalid ambiguous not_found already_done busy db_error unavailable`.
+- 앱은 포그라운드 복귀 때 DB 를 다시 읽고 알림을 재예약한다.
+
+## 알림 주의
+- 앞으로 14일치를 개별 예약하고, 체크하면 해당 슬롯 알림·재알림을 취소한다. 앱을 14일간 안 열면 끊기는 건 알려진 한계.
+- 알림의 "했어요" 버튼은 앱을 앞으로 가져와 기록한다(백그라운드 처리 아님). "하루 시작 시각"을 자정이 아닌 값으로 쓸 때의 놓침 판정 한계가 README 에 있다.
+
+## 확인 (CI 와 동일)
+```bash
+npx tsc --noEmit && npx eslint .
+for tz in Asia/Seoul America/Los_Angeles UTC; do TZ=$tz npx jest; done
+python3 -m unittest tests.provider.test_provider tests.provider.test_parity
+```
+- 날짜·스케줄 로직은 시간대 3종에서 모두 통과해야 한다.
+- 빌드: `build-apk.yml`(arm64) → Releases `apk-<번호>`. 에뮬레이터 테스트(`emulator-test.yml`, `scripts/emulator-check.sh`)는 불안정할 수 있으니 로그로 원인을 보고 1회만 재실행.
 
 ## 커밋 / PR (반드시)
 - 작성자는 정회창 / hwet-j (`81364742+hwet-j@users.noreply.github.com`). 로컬 git 설정이 다르면 `-c user.name=정회창 -c user.email=81364742+hwet-j@users.noreply.github.com` 로 지정.
