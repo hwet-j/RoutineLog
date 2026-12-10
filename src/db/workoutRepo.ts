@@ -104,6 +104,33 @@ export async function deleteWorkout(db: SQLiteDatabase, id: string) {
   });
 }
 
+/**
+ * 운동 기록의 날짜를 바꾼다 (하루 하나라서, 옮길 날짜에 이미 기록이 있으면 세트·메모를 그 기록에 합친다).
+ * 돌려주는 값은 날짜를 바꾼 뒤의 운동 id.
+ */
+export async function moveWorkout(db: SQLiteDatabase, id: string, newDate: string): Promise<string> {
+  let result = id;
+  await db.withTransactionAsync(async () => {
+    const src = await db.getFirstAsync<{ id: string; date: string; title: string | null; note: string | null }>('SELECT id, date, title, note FROM workouts WHERE id = ?', id);
+    if (!src || src.date === newDate) return;
+    const dst = await db.getFirstAsync<{ id: string; title: string | null; note: string | null }>('SELECT id, title, note FROM workouts WHERE date = ?', newDate);
+    if (!dst) {
+      await db.runAsync('UPDATE workouts SET date = ? WHERE id = ?', newDate, id);
+      return;
+    }
+    await db.runAsync('UPDATE workout_sets SET workout_id = ? WHERE workout_id = ?', dst.id, src.id);
+    const merged = await db.getAllAsync<WorkoutSet>('SELECT * FROM workout_sets WHERE workout_id = ?', dst.id);
+    const byEx = new Map<string, WorkoutSet[]>();
+    for (const m of merged) byEx.set(m.exercise_id, [...(byEx.get(m.exercise_id) ?? []), m]);
+    for (const list of byEx.values()) for (const r of renumber(list)) await db.runAsync('UPDATE workout_sets SET set_no = ? WHERE id = ?', r.set_no, r.id);
+    const note = [dst.note, src.note].filter(Boolean).join('\n') || null;
+    await db.runAsync('UPDATE workouts SET note = ?, title = ? WHERE id = ?', note, dst.title ?? src.title, dst.id);
+    await db.runAsync('DELETE FROM workouts WHERE id = ?', src.id);
+    result = dst.id;
+  });
+  return result;
+}
+
 export async function setWorkoutNote(db: SQLiteDatabase, id: string, p: { title?: string | null; note?: string | null }) {
   if (p.title !== undefined) await db.runAsync('UPDATE workouts SET title = ? WHERE id = ?', p.title || null, id);
   if (p.note !== undefined) await db.runAsync('UPDATE workouts SET note = ? WHERE id = ?', p.note || null, id);

@@ -100,6 +100,24 @@ d('운동 DB', () => {
     expect(() => raw.prepare("INSERT INTO workouts(id,date,created_at) VALUES('dup','2026-11-30','t')").run()).toThrow();
   });
 
+  test('날짜 바꾸기: 빈 날짜로는 그대로 옮기고, 기록 있는 날짜로는 세트·메모를 합쳐 번호를 다시 매긴다', async () => {
+    const { db, raw } = open();
+    const r = repo();
+    await r.seedExercises(db);
+    const a = await r.ensureWorkout(db, '2026-11-20');
+    await r.addSet(db, { workoutId: a, exerciseId: 'ex_squat', weight: 80, reps: 5 });
+    await r.setWorkoutNote(db, a, { note: '가' });
+    expect(await r.moveWorkout(db, a, '2026-11-21')).toBe(a);
+    expect(raw.prepare('SELECT date FROM workouts WHERE id = ?').get(a)).toEqual({ date: '2026-11-21' });
+    const b = await r.ensureWorkout(db, '2026-11-22');
+    await r.addSet(db, { workoutId: b, exerciseId: 'ex_squat', weight: 90, reps: 3 });
+    await r.setWorkoutNote(db, b, { note: '나' });
+    expect(await r.moveWorkout(db, a, '2026-11-22')).toBe(b);
+    expect(raw.prepare('SELECT COUNT(*) AS n FROM workouts').get()).toEqual({ n: 1 });
+    expect(raw.prepare('SELECT set_no FROM workout_sets ORDER BY set_no').all()).toEqual([{ set_no: 1 }, { set_no: 2 }]);
+    expect(raw.prepare('SELECT note FROM workouts').get()).toEqual({ note: '나\n가' });
+  });
+
   test('운동 삭제는 세트도 함께 지운다', async () => {
     const { db, raw } = open();
     const r = repo();

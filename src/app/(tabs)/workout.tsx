@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MonthGrid } from '../../components/MonthGrid';
 import { Card, SectionLabel, Title } from '../../components/ui';
-import { WorkoutDay } from '../../components/workout/WorkoutDay';
+import { WorkoutView } from '../../components/workout/WorkoutView';
 import { fmtDateKo, monthKey } from '../../lib/dates';
 import { fmtVolume, groupByExercise, MUSCLE_LABEL, MUSCLES, summarize, weekSummary } from '../../lib/workout';
 import { useRoutines } from '../../store';
@@ -43,8 +43,9 @@ export default function WorkoutScreen() {
             </View>
           </Card>
         )}
-        <WorkoutDay date={today} />
-        <SectionLabel>날짜별 기록 (날짜를 누르면 그날 기록·추가)</SectionLabel>
+        <SectionLabel>오늘 운동</SectionLabel>
+        <WorkoutView date={today} emptyText="오늘은 아직 운동 기록이 없어요" />
+        <SectionLabel>날짜별 기록 (날짜를 누르면 그날 기록 보기)</SectionLabel>
         <MonthGrid month={month} ratio={(d) => (logged.has(d) ? 1 : null)} selected={null} today={today}
           onSelect={(d) => { if (d) router.push({ pathname: '/workout/[date]', params: { date: d } }); }}
           onMonth={(d) => { const [y, m] = month.split('-').map(Number); const n = new Date(y, m - 1 + d, 1); setMonth(`${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}`); }} />
