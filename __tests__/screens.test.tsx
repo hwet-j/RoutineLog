@@ -209,7 +209,7 @@ test('운동 탭: 오늘 기록은 읽기 전용 요약(편집 입력 없음), �
   expect(s).toContain('벤치프레스');
   expect(s).toContain('62.5kg × 8');
   expect(s).toContain('🏆'); // 60×8 보다 무거워서 최고 기록
-  expect(s).toContain('수정');
+  expect(s).toContain('편집');
   expect(s).not.toContain('세트 추가'); // 입력은 수정 화면에만 있다
   expect(s).not.toContain('쉬는 시간');
   expect(s).toContain('날짜별 기록');
@@ -217,7 +217,7 @@ test('운동 탭: 오늘 기록은 읽기 전용 요약(편집 입력 없음), �
   expect(s).toContain('벤치프레스 · 데드리프트');
 });
 
-test('운동 수정 화면: 종목 카드(초안 종목·지난번 기록)와 세트 추가', async () => {
+test('운동 편집 화면: 종목 카드(초안 종목·지난번 기록)와 세트 추가', async () => {
   const Edit = require('../src/app/workout/edit/[date]').default;
   mockParams = { date: '2026-11-27' };
   const r = await render(<Edit />);
@@ -234,7 +234,7 @@ test('운동 수정 화면: 종목 카드(초안 종목·지난번 기록)와 �
   expect(mockW.addSetTo.mock.calls[0].slice(0, 4)).toEqual(['2026-11-27', 'ex_bench_press', 62.5, 8]);
 });
 
-test('운동 수정 화면: 날짜 바꾸기 (빈 날짜는 바로, 기록 있는 날짜는 합치기 확인)', async () => {
+test('운동 편집 화면: 날짜 바꾸기 (빈 날짜는 바로, 기록 있는 날짜는 합치기 확인)', async () => {
   const Edit = require('../src/app/workout/edit/[date]').default;
   mockParams = { date: '2026-11-27' };
   const r = await render(<Edit />);

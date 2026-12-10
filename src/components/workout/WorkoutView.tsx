@@ -29,6 +29,7 @@ export function WorkoutView({ date, emptyText }: { date: string; emptyText?: str
   }
   return (
     <View style={{ gap: 12 }}>
+      <Button title="편집" icon="create-outline" kind="soft" onPress={edit} />
       <Card style={{ flexDirection: 'row', justifyContent: 'space-around' }}>
         {[['종목', `${sum.exercises}`], ['세트', `${sum.sets}`], ['총 볼륨', fmtVolume(sum.volume)]].map(([k, v]) => (
           <View key={k} style={{ alignItems: 'center' }}>
@@ -63,7 +64,6 @@ export function WorkoutView({ date, emptyText }: { date: string; emptyText?: str
           <Text style={{ color: t.text }}>{w.note}</Text>
         </Card>
       ) : null}
-      <Button title="수정" icon="create-outline" kind="soft" onPress={edit} />
     </View>
   );
 }

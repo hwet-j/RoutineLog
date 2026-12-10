@@ -11,7 +11,7 @@ import { useRoutines } from '../../../store';
 import { useTheme } from '../../../theme';
 import { useWorkouts } from '../../../workoutStore';
 
-/** 하루의 운동 수정: 날짜 바꾸기(이미 기록이 있는 날이면 합치기) + 종목·세트·메모 편집 */
+/** 하루의 운동 편집: 날짜 바꾸기(이미 기록이 있는 날이면 합치기) + 종목·세트·메모 편집 */
 export default function WorkoutEdit() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
@@ -35,9 +35,9 @@ export default function WorkoutEdit() {
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
       <Stack.Screen options={{
-        title: '운동 수정',
+        title: '운동 편집',
         headerRight: () => (
-          <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="수정 끝내기" hitSlop={8} style={{ paddingHorizontal: 8 }}>
+          <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="편집 끝내기" hitSlop={8} style={{ paddingHorizontal: 8 }}>
             <Text style={{ fontSize: 16, fontWeight: '800', color: t.primary }}>완료</Text>
           </Pressable>
         ),

@@ -9,7 +9,7 @@ import { addDays, fmtDateKo, isDate } from '../../lib/dates';
 import { useRoutines } from '../../store';
 import { useTheme } from '../../theme';
 
-/** 하루의 운동 기록 보기 (읽기 전용). 고치기는 '수정' 버튼으로 수정 화면에서 */
+/** 하루의 운동 기록 보기 (읽기 전용). 고치기는 '편집' 버튼으로 수정 화면에서 */
 export default function WorkoutDate() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
@@ -21,8 +21,8 @@ export default function WorkoutDate() {
       <Stack.Screen options={{
         title: fmtDateKo(date),
         headerRight: () => (
-          <Pressable onPress={() => router.push({ pathname: '/workout/edit/[date]', params: { date } })} accessibilityRole="button" accessibilityLabel="이 날 운동 수정" hitSlop={8} style={{ paddingHorizontal: 8 }}>
-            <Text style={{ fontSize: 16, fontWeight: '800', color: t.primary }}>수정</Text>
+          <Pressable onPress={() => router.push({ pathname: '/workout/edit/[date]', params: { date } })} accessibilityRole="button" accessibilityLabel="이 날 운동 편집" hitSlop={8} style={{ paddingHorizontal: 8 }}>
+            <Text style={{ fontSize: 16, fontWeight: '800', color: t.primary }}>편집</Text>
           </Pressable>
         ),
       }} />
