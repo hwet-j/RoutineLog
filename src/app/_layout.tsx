@@ -74,6 +74,7 @@ function Shell() {
         <Stack.Screen name="log/[id]" options={{ title: '기록', presentation: 'modal' }} />
         <Stack.Screen name="routine-stats/[id]" options={{ title: '루틴 통계' }} />
         <Stack.Screen name="workout/[date]" options={{ title: '운동 기록' }} />
+        <Stack.Screen name="workout/edit/[date]" options={{ title: '운동 수정' }} />
         <Stack.Screen name="workout/pick" options={{ title: '종목 고르기', presentation: 'modal' }} />
         <Stack.Screen name="workout/exercise/[id]" options={{ title: '종목 기록' }} />
         <Stack.Screen name="settings/backup" options={{ title: '백업 · 내보내기' }} />

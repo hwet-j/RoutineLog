@@ -4,6 +4,7 @@
  * (기기에서 처음 열었을 때 흔한 런타임 오류 — 훅 순서, undefined 접근, 잘못된 import — 를 잡는 용도)
  */
 import React from 'react';
+import { Alert } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
 
 import { log, routine, time } from './helpers';
@@ -197,36 +198,62 @@ const mockW = {
   workoutOn: (d: string) => WW.find((w) => w.date === d),
   setsOn: (d: string) => { const w = WW.find((x) => x.date === d); return w ? WS.filter((x) => x.workout_id === w.id) : []; },
   draftsOn: (d: string) => (d === '2026-11-27' ? ['ex_squat'] : []),
-  addDraft: jest.fn(), dropDraft: jest.fn(), addSetTo: jest.fn(async () => 'new'), editSet: jest.fn(), removeSet: jest.fn(), removeExercise: jest.fn(), removeWorkoutOn: jest.fn(),
+  addDraft: jest.fn(), dropDraft: jest.fn(), addSetTo: jest.fn(async () => 'new'), editSet: jest.fn(), removeSet: jest.fn(), removeExercise: jest.fn(), removeWorkoutOn: jest.fn(), moveWorkoutDate: jest.fn(async () => {}),
   saveNote: jest.fn(), createExercise: jest.fn(async () => 'ex_u_1'), setExerciseArchived: jest.fn(), reloadWorkouts: jest.fn(),
 };
 
-test('운동 탭: 오늘 종목 카드(세트·최고 기록·초안 종목), 요약, 지난 운동', async () => {
+test('운동 탭: 오늘 기록은 읽기 전용 요약(편집 입력 없음), 지난 운동 목록', async () => {
   const Workout = require('../src/app/(tabs)/workout').default;
   const s = text(await render(<Workout />));
   expect(s).toContain('운동');
   expect(s).toContain('벤치프레스');
   expect(s).toContain('62.5kg × 8');
   expect(s).toContain('🏆'); // 60×8 보다 무거워서 최고 기록
-  expect(s).toContain('스쿼트'); // 세트 없이 골라 둔 종목
-  expect(s).toContain('지난번 60kg × 8'); // 지난 기록 불러오기
-  expect(s).toContain('1세트 추가');
-  expect(s).toContain('쉬는 시간');
+  expect(s).toContain('수정');
+  expect(s).not.toContain('세트 추가'); // 입력은 수정 화면에만 있다
+  expect(s).not.toContain('쉬는 시간');
   expect(s).toContain('날짜별 기록');
   expect(s).toContain('11월 25일 (수)');
   expect(s).toContain('벤치프레스 · 데드리프트');
 });
 
-test('운동 탭: 세트 추가를 누르면 입력값으로 저장한다', async () => {
-  const Workout = require('../src/app/(tabs)/workout').default;
-  const r = await render(<Workout />);
+test('운동 수정 화면: 종목 카드(초안 종목·지난번 기록)와 세트 추가', async () => {
+  const Edit = require('../src/app/workout/edit/[date]').default;
+  mockParams = { date: '2026-11-27' };
+  const r = await render(<Edit />);
+  const s = text(r);
+  expect(s).toContain('운동한 날짜');
+  expect(s).toContain('스쿼트'); // 세트 없이 골라 둔 종목
+  expect(s).toContain('지난번 60kg × 8');
+  expect(s).toContain('쉬는 시간');
   const btn = r.root.findAll((n: renderer.ReactTestInstance) => typeof n.props.onPress === 'function' && n.props.accessibilityLabel === '2세트 추가');
   expect(btn.length).toBeGreaterThan(0);
   mockW.addSetTo.mockClear();
   await act(async () => { await btn[0].props.onPress(); });
-  // 벤치프레스: 방금 62.5kg × 8 → 같은 값이 다음 세트의 기본값으로 채워져 있다 (2번째 세트)
   expect(mockW.addSetTo).toHaveBeenCalledTimes(1);
   expect(mockW.addSetTo.mock.calls[0].slice(0, 4)).toEqual(['2026-11-27', 'ex_bench_press', 62.5, 8]);
+});
+
+test('운동 수정 화면: 날짜 바꾸기 (빈 날짜는 바로, 기록 있는 날짜는 합치기 확인)', async () => {
+  const Edit = require('../src/app/workout/edit/[date]').default;
+  mockParams = { date: '2026-11-27' };
+  const r = await render(<Edit />);
+  const find = (label: string) => r.root.findAll((n: renderer.ReactTestInstance) => typeof n.props.onPress === 'function' && n.props.accessibilityLabel === label)[0];
+  mockW.moveWorkoutDate.mockClear();
+  await act(async () => { await find('하루 뒤로 옮기기').props.onPress(); });
+  expect(mockW.moveWorkoutDate).toHaveBeenCalledWith('2026-11-27', '2026-11-28');
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  mockW.moveWorkoutDate.mockClear();
+  await act(async () => { await find('하루 전으로 옮기기').props.onPress(); }); // 11-26 은 기록 없음
+  expect(mockW.moveWorkoutDate).toHaveBeenCalledWith('2026-11-27', '2026-11-26');
+  mockParams = { date: '2026-11-26' };
+  const r2 = await render(<Edit />);
+  mockW.moveWorkoutDate.mockClear();
+  const prev = r2.root.findAll((n: renderer.ReactTestInstance) => n.props.accessibilityLabel === '하루 전으로 옮기기' && typeof n.props.onPress === 'function')[0];
+  await act(async () => { await prev.props.onPress(); }); // 11-25 은 기록 있음 → 확인창
+  expect(alert).toHaveBeenCalled();
+  expect(mockW.moveWorkoutDate).not.toHaveBeenCalled();
+  alert.mockRestore();
 });
 
 test('운동 기록(지난 날짜)과 종목 기록 화면', async () => {
@@ -236,8 +263,10 @@ test('운동 기록(지난 날짜)과 종목 기록 화면', async () => {
   expect(d).toContain('벤치프레스');
   expect(d).toContain('데드리프트');
   expect(d).toContain('100kg × 5');
-  const memo = (await render(<Day />)).root.findAll((n: renderer.ReactTestInstance) => n.props.accessibilityLabel === '운동 메모');
-  expect(memo[0].props.value).toBe('컨디션 좋음');
+  expect(d).toContain('컨디션 좋음'); // 메모는 읽기 전용 텍스트
+  expect(d).not.toContain('세트 추가');
+  mockParams = { date: '2026-11-20' };
+  expect(text(await render(<Day />))).toContain('운동 기록하기'); // 기록 없는 날
   const Ex = require('../src/app/workout/exercise/[id]').default;
   mockParams = { id: 'ex_bench_press' };
   const e = text(await render(<Ex />));
