@@ -212,9 +212,17 @@ test('운동 탭: 오늘 기록은 읽기 전용 요약(편집 입력 없음), �
   expect(s).toContain('편집');
   expect(s).not.toContain('세트 추가'); // 입력은 수정 화면에만 있다
   expect(s).not.toContain('쉬는 시간');
-  expect(s).toContain('날짜별 기록');
-  expect(s).toContain('11월 25일 (수)');
-  expect(s).toContain('벤치프레스 · 데드리프트');
+  expect(s).not.toContain('11월 25일 (수)'); // 기록은 '기록' 칸에
+  const r = await render(<Workout />);
+  const seg = (label: string) => r.root.findAll((n: renderer.ReactTestInstance) => typeof n.props.onPress === 'function' && n.props.accessibilityLabel === `운동 ${label}`)[0];
+  await act(async () => { seg('기록').props.onPress(); });
+  const log = text(r);
+  expect(log).toContain('11월 25일 (수)');
+  expect(log).toContain('벤치프레스 · 데드리프트');
+  await act(async () => { seg('종목').props.onPress(); });
+  const moves = text(r);
+  expect(moves).toContain('가슴');
+  expect(moves).toContain('스쿼트');
 });
 
 test('운동 편집 화면: 종목 카드(초안 종목·지난번 기록)와 세트 추가', async () => {
