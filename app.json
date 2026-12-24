@@ -44,7 +44,8 @@
           "image": "./assets/splash-icon.png",
           "imageWidth": 200
         }
-      ]
+      ],
+      ["./plugins/withShortcuts", {"shortcuts": [{"id": "workout", "label": "오늘 운동", "url": "routinelog:///workout", "icon": "add"}, {"id": "routines", "label": "루틴", "url": "routinelog:///routines", "icon": "list"}]}]
     ]
   }
 }
