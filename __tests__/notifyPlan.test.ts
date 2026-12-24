@@ -1,4 +1,4 @@
-import { buildPlan, diffSchedule, parsePlanId, planId } from '../src/lib/notifyPlan';
+import { buildPlan, diffSchedule, horizonWarningAt, parsePlanId, planId } from '../src/lib/notifyPlan';
 import { CHANNELS, channelFor, effectiveStyle, isStyle } from '../src/lib/channels';
 import { log, routine, time } from './helpers';
 
@@ -117,4 +117,12 @@ test('스케줄 비교: 바뀐 것·없어진 것·새 것만', () => {
   // 방식(채널)만 바뀌어도 다시 예약
   const sound = buildPlan({ routines: [{ ...r, notify_style: 'sound' }], times: [time('21:00')], logs: [], now: NOW, horizonDays: 3 });
   expect(diffSchedule(existing, sound).add).toHaveLength(3);
+});
+
+test('끊기기 하루 전 안내: 계속되는 루틴만', () => {
+  const r = routine({ kind: 'medication' });
+  const plan = buildPlan({ routines: [r], times: [time('08:00')], logs: [], now: NOW });
+  expect(horizonWarningAt(plan, [r], NOW)).toEqual(new Date(2026, 11, 9, 8, 0, 0));
+  expect(horizonWarningAt(plan, [routine({ kind: 'medication', end_date: '2026-12-05' })], NOW)).toBeNull();
+  expect(horizonWarningAt([], [r], NOW)).toBeNull();
 });
