@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router, useLocalSearchParams } from 'expo-router';
-import React, { useEffect, useMemo, useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -9,6 +9,9 @@ import { Ring } from '../../components/Ring';
 import { Button, Chip, Empty } from '../../components/ui';
 import { addDays, fmtDateKo, isDate } from '../../lib/dates';
 import { dayPlan, progress, weekDoneDays, type PlanEntry } from '../../lib/schedule';
+import { getDb } from '../../db';
+import { kvGet } from '../../db/repo';
+import { backupDue } from '../../lib/backupDue';
 import { useRoutines } from '../../store';
 import { useTheme } from '../../theme';
 
@@ -66,6 +69,9 @@ export default function TodayScreen() {
     Alert.alert(r.name, e.slot ? `${date} ${e.slot}` : date, buttons);
   };
 
+  const [lastBackup, setLastBackup] = useState<string | null | undefined>(undefined);
+  useFocusEffect(useCallback(() => { getDb().then((db) => kvGet(db, 'last_backup')).then(setLastBackup).catch(() => {}); }, []));
+
   if (!ready) return <View style={{ flex: 1, backgroundColor: t.bg }} />;
 
   return (
@@ -83,6 +89,11 @@ export default function TodayScreen() {
             <Ionicons name="chevron-forward" size={24} color={t.text} />
           </Pressable>
         </View>
+        {lastBackup !== undefined && backupDue(lastBackup, routines.length, today) && (
+          <Pressable onPress={() => router.push('/settings/backup')} accessibilityRole="button" style={{ backgroundColor: t.card, borderRadius: 14, padding: 14 }}>
+            <Text style={{ color: t.primary, fontWeight: '700' }}>{lastBackup ? '백업한 지 30일이 넘었어요' : '아직 백업한 적이 없어요'} · 눌러서 백업</Text>
+          </Pressable>
+        )}
         {!isToday && (
           <View style={{ alignSelf: 'center' }}>
             <Chip label="오늘로" onPress={() => setDate(today)} on />

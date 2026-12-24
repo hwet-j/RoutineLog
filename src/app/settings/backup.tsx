@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Card } from '../../components/ui';
 import { deleteCorruptFile, getDb, listCorruptFiles } from '../../db';
-import { allLogs, restoreBackup, wipeAll } from '../../db/repo';
+import { allLogs, kvSet, restoreBackup, wipeAll } from '../../db/repo';
 import { allWorkoutData } from '../../db/workoutRepo';
 import { makeBackup, parseBackup } from '../../lib/backup';
 import { logsCsv } from '../../lib/csv';
@@ -39,7 +39,10 @@ export default function BackupScreen() {
   };
 
   // 화면에는 최근 400일만 올려 두므로, 내보낼 때는 DB 의 전체 기록을 읽는다
-  const exportJson = () => run(async () => shareText(`routinelog-backup-${stamp}.json`, JSON.stringify(makeBackup({ routines, times, logs: await allLogs(await getDb()) }, new Date(), await allWorkoutData(await getDb()))), 'application/json'));
+  const exportJson = () => run(async () => {
+    await shareText(`routinelog-backup-${stamp}.json`, JSON.stringify(makeBackup({ routines, times, logs: await allLogs(await getDb()) }, new Date(), await allWorkoutData(await getDb()))), 'application/json');
+    await kvSet(await getDb(), 'last_backup', stamp);
+  });
   const exportCsv = () => run(async () => shareText(`routinelog-${stamp}.csv`, logsCsv(routines, await allLogs(await getDb())), 'text/csv'));
 
   const restore = () => run(async () => {
