@@ -24,6 +24,6 @@
 `npm test` (jest, 시간대 3종), `npx tsc --noEmit`, `npx eslint .`, `python3 -m unittest tests.provider.test_provider tests.provider.test_parity`. 빌드는 GitHub Actions(`build-apk.yml`)가 release APK 를 만들어 Releases 에 올립니다.
 
 ## 알려진 한계
-- 복약 알림은 앱이 한 번도 안 열린 채 14일이 지나면 끊깁니다(앱을 열 때마다 앞으로 14일치를 다시 예약)
+- 복약 알림은 앱이 한 번도 안 열린 채 14일이 지나면 끊깁니다(앱을 열 때마다 앞으로 14일치를 다시 예약). 끊기기 하루 전에 앱을 열어 달라는 알림이 와요
 - 알림의 "했어요" 버튼은 앱을 앞으로 가져와 기록합니다(백그라운드 처리 아님)
 - "하루 시작 시각"을 자정이 아닌 값으로 쓰면, 그 시각보다 이른 복용 시각(예: 01:00)의 "놓침" 판정이 하루 끝(25:00)이 아니라 새벽 1시 기준으로 됩니다

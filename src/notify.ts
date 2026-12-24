@@ -3,7 +3,7 @@ import { AndroidImportance, AndroidNotificationVisibility } from 'expo-notificat
 import { Platform } from 'react-native';
 
 import { CHANNELS, channelFor } from './lib/channels';
-import { buildPlan, diffSchedule, parsePlanId, type PlanItem } from './lib/notifyPlan';
+import { buildPlan, diffSchedule, horizonWarningAt, parsePlanId, type PlanItem } from './lib/notifyPlan';
 import type { NotifyStyle, Snapshot } from './lib/types';
 
 export const CATEGORY = 'routine-dose';
@@ -50,13 +50,27 @@ export async function reschedule(snap: Snapshot, opts: { defaultStyle: NotifySty
   if (Platform.OS === 'web') return { added: 0, cancelled: 0 };
   if (!(await Notifications.getPermissionsAsync()).granted) return { added: 0, cancelled: 0 };
   await ensureChannels();
-  const plan = buildPlan({ ...snap, now: opts.now ?? new Date(), defaultStyle: opts.defaultStyle });
+  const now = opts.now ?? new Date();
+  const plan = buildPlan({ ...snap, now, defaultStyle: opts.defaultStyle });
   const scheduled = (await Notifications.getAllScheduledNotificationsAsync()).filter(isOurs);
   const existing = scheduled.map((n) => ({ id: n.identifier, hash: (n.content.data as { hash?: string }).hash }));
   const d = diffSchedule(existing, plan);
   for (const id of d.cancel) await Notifications.cancelScheduledNotificationAsync(id).catch(() => {});
   for (const p of d.add) await schedule(p, opts.exact);
+  await scheduleHorizonWarning(horizonWarningAt(plan, snap.routines, now), channelFor(opts.defaultStyle));
   return { added: d.add.length, cancelled: d.cancel.length };
+}
+
+const HORIZON_ID = 'routine-horizon';
+
+async function scheduleHorizonWarning(at: Date | null, channelId: string) {
+  await Notifications.cancelScheduledNotificationAsync(HORIZON_ID).catch(() => {});
+  if (!at) return;
+  await Notifications.scheduleNotificationAsync({
+    identifier: HORIZON_ID,
+    content: { title: '루틴 알림이 곧 끊겨요', body: '앱을 한 번 열면 앞으로의 알림이 다시 예약돼요.', data: { type: 'horizon' } },
+    trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at, channelId },
+  });
 }
 
 async function schedule(p: PlanItem, exact: boolean) {

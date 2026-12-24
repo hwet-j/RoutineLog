@@ -93,6 +93,18 @@ export function buildPlan(opts: {
   return out.sort((a, b) => a.fireAt.getTime() - b.fireAt.getTime() || a.id.localeCompare(b.id)).slice(0, cap);
 }
 
+/**
+ * 예약은 앱을 열 때만 앞으로 채워진다. 계속 이어져야 할 루틴이 있으면 마지막 예약 하루 전에 "앱을 열어 달라"고 알릴 시각.
+ * 곧 끝나는 루틴뿐이거나 알림이 없으면 null.
+ */
+export function horizonWarningAt(plan: PlanItem[], routines: Routine[], now: Date, horizonDays = HORIZON_DAYS): Date | null {
+  if (!plan.length) return null;
+  const beyond = addDays(ymd(now), horizonDays);
+  if (!routines.some((r) => !r.archived && r.reminder && (!r.end_date || r.end_date >= beyond))) return null;
+  const warnAt = new Date(plan[plan.length - 1].fireAt.getTime() - 86_400_000);
+  return warnAt.getTime() > now.getTime() + 86_400_000 ? warnAt : null;
+}
+
 /** 이미 예약된 알림(우리 id 규칙만)과 계획을 비교해 취소/추가할 것을 구한다 */
 export function diffSchedule(existing: { id: string; hash?: string }[], plan: PlanItem[]): { cancel: string[]; add: PlanItem[] } {
   const have = new Map(existing.map((e) => [e.id, e.hash]));
