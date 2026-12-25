@@ -45,7 +45,7 @@ jest.mock('expo-router', () => ({
 }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }), SafeAreaProvider: ({ children }: { children: React.ReactNode }) => children }));
 jest.mock('expo-haptics', () => ({ impactAsync: jest.fn(), ImpactFeedbackStyle: { Light: 'light' } }));
-jest.mock('expo-file-system', () => ({ File: class {}, Paths: { cache: '' } }));
+jest.mock('expo-file-system', () => ({ File: class {}, Directory: class {}, Paths: { cache: '' } }));
 jest.mock('expo-sharing', () => ({}));
 jest.mock('expo-document-picker', () => ({}));
 jest.mock('expo-constants', () => ({ expoConfig: { version: '1.0.0' } }));

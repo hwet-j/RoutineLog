@@ -5,10 +5,12 @@ import React, { useEffect, useState } from 'react';
 import { Alert, ScrollView, Text } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AutoBackupCard } from '../../components/AutoBackupCard';
 import { Button, Card } from '../../components/ui';
 import { deleteCorruptFile, getDb, listCorruptFiles } from '../../db';
 import { allLogs, kvSet, restoreBackup, wipeAll } from '../../db/repo';
 import { allWorkoutData } from '../../db/workoutRepo';
+import { autoBackup, autoStore } from '../../lib/autoBackupRun';
 import { makeBackup, parseBackup } from '../../lib/backup';
 import { logsCsv } from '../../lib/csv';
 import { ymd } from '../../lib/dates';
@@ -62,6 +64,7 @@ export default function BackupScreen() {
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: insets.bottom + 40 }}>
+      <AutoBackupCard store={autoStore} save={() => autoBackup(true)} note="복약·운동 기록이 들어 있으니 남과 공유하는 폴더는 피하세요." />
       <Card style={{ gap: 10 }}>
         <Text style={{ fontWeight: '800', fontSize: 16, color: t.text }}>백업 (JSON)</Text>
         <Text style={{ color: t.sub, lineHeight: 19 }}>모든 루틴·복용 시각·기록(메모 포함)을 파일 하나로 내보내요. 다른 폰으로 옮기거나 안전하게 보관할 때 쓰세요.</Text>

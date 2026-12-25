@@ -5,6 +5,8 @@ import React, { useEffect, useRef } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AutoBackupRunner } from '../components/AutoBackupRunner';
+import { autoBackup } from '../lib/autoBackupRun';
 import { ACTION_DONE } from '../notify';
 import { RoutineProvider, useRoutines } from '../store';
 import { WorkoutProvider } from '../workoutStore';
@@ -63,6 +65,12 @@ function NotificationBridge() {
   return null;
 }
 
+const runAuto = () => autoBackup();
+function AutoBackup() {
+  const { ready, error } = useRoutines();
+  return <AutoBackupRunner ready={ready && !error} run={runAuto} />;
+}
+
 function Shell() {
   const t = useTheme();
   return (
@@ -92,6 +100,7 @@ export default function Root() {
   return (
     <SafeAreaProvider>
       <RoutineProvider>
+        <AutoBackup />
         <WorkoutProvider>
           <Shell />
         </WorkoutProvider>
