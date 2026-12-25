@@ -16,7 +16,7 @@ export default function TabsLayout() {
   return (
     <Tabs screenOptions={{ headerShown: false, tabBarActiveTintColor: t.primary, tabBarInactiveTintColor: t.faint, tabBarStyle: { backgroundColor: t.card, borderTopColor: t.line }, tabBarLabelStyle: { fontWeight: '700', fontSize: 11 } }}>
       <Tabs.Screen name="index" options={tab('오늘', 'checkmark-circle', 'checkmark-circle-outline')} />
-      <Tabs.Screen name="workout" options={tab('운동', 'barbell', 'barbell-outline')} />
+      <Tabs.Screen name="workout" options={{ ...tab('운동', 'barbell', 'barbell-outline'), tabBarActiveTintColor: t.workout }} />
       <Tabs.Screen name="history" options={tab('기록', 'book', 'book-outline')} />
       <Tabs.Screen name="routines" options={tab('루틴', 'repeat', 'repeat-outline')} />
       <Tabs.Screen name="stats" options={tab('통계', 'stats-chart', 'stats-chart-outline')} />

@@ -3,7 +3,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { AppState } from 'react-native';
 
 import { getDb } from './db';
-import { addExercise, addSet, archiveExercise, deleteSet, deleteWorkout, ensureWorkout, loadWorkoutData, removeExerciseFromWorkout, setWorkoutNote, updateSet, type WorkoutData } from './db/workoutRepo';
+import { addExercise, addSet, archiveExercise, deleteSet, deleteWorkout, ensureWorkout, loadWorkoutData, moveWorkout, removeExerciseFromWorkout, setWorkoutNote, updateSet, type WorkoutData } from './db/workoutRepo';
 import type { Equip, Exercise, Metric, Muscle, Workout, WorkoutSet } from './lib/workout';
 import { useRoutines } from './store';
 
@@ -21,6 +21,8 @@ interface Ctx extends WorkoutData {
   removeSet(id: string): Promise<void>;
   removeExercise(date: string, exerciseId: string): Promise<void>;
   removeWorkoutOn(date: string): Promise<void>;
+  /** 그날의 운동 기록(과 골라 둔 종목)을 다른 날짜로 옮긴다. 옮길 날짜에 기록이 있으면 합친다 */
+  moveWorkoutDate(from: string, to: string): Promise<void>;
   saveNote(date: string, p: { title?: string | null; note?: string | null }): Promise<void>;
   createExercise(e: { name: string; equip: Equip; muscle: Muscle; metric?: Metric }): Promise<string>;
   setExerciseArchived(id: string, archived: boolean): Promise<void>;
@@ -93,6 +95,17 @@ export function WorkoutProvider({ children }: { children: React.ReactNode }) {
         const w = workoutOn(date);
         setDrafts((d) => ({ ...d, [date]: [] }));
         if (w) await run((db) => deleteWorkout(db, w.id));
+      },
+      moveWorkoutDate: async (from, to) => {
+        if (from === to) return;
+        setDrafts((d) => {
+          const moved = d[from] ?? [];
+          if (!moved.length) return d;
+          const { [from]: _gone, ...rest } = d;
+          return { ...rest, [to]: [...new Set([...(rest[to] ?? []), ...moved])] };
+        });
+        const w = workoutOn(from);
+        if (w) await run((db) => moveWorkout(db, w.id, to));
       },
       saveNote: (date, p) => run(async (db) => setWorkoutNote(db, await ensureWorkout(db, date), p)),
       createExercise: (e) => run((db) => addExercise(db, e)),

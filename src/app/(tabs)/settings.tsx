@@ -10,6 +10,7 @@ import { Button, Card, Chip, Row, SectionLabel, Title, Toggle } from '../../comp
 import { CHANNELS } from '../../lib/channels';
 import { STYLE_LABEL, type NotifyStyle } from '../../lib/types';
 import { permissionState, requestPermission, reschedule, sendTest, type PermState } from '../../notify';
+import { RELEASES_PAGE, fetchLatestApk, hasNewer, ownBuildNumber, type LatestApk } from '../../lib/update';
 import { useRoutines } from '../../store';
 import { useTheme } from '../../theme';
 
@@ -21,6 +22,8 @@ export default function SettingsScreen() {
   const snap = useRoutines();
   const { settings, setSetting } = snap;
   const [perm, setPerm] = useState<PermState>('undetermined');
+  const [upd, setUpd] = useState<LatestApk | null>(null);
+  const [updFail, setUpdFail] = useState(false);
   const [count, setCount] = useState<number | null>(null);
 
   const refresh = useCallback(async () => {
@@ -83,6 +86,15 @@ export default function SettingsScreen() {
       <Card style={{ gap: 6 }}>
         <Text style={{ fontSize: 14, color: t.text, lineHeight: 21 }}>비서 앱에서 「비타민D 먹었어」, 「오늘 영어 공부 했어」라고 말하면 이 앱을 열지 않고 바로 체크돼요. 오늘 안 먹은 약도 물어볼 수 있어요.{'\n'}새 루틴 추가는 비서가 입력 화면만 열어 주고 저장은 직접 눌러요(알림 예약이 앱에서 이뤄져서예요).</Text>
         <Text style={{ fontSize: 12, color: t.faint }}>비서가 체크한 기록은 앱으로 돌아올 때 반영되고, 체크한 슬롯의 남은 알림은 취소돼요.</Text>
+      </Card>
+
+      <SectionLabel>📲 앱 업데이트</SectionLabel>
+      <Card style={{ gap: 10 }}>
+        <Text style={{ fontSize: 13, color: t.sub }}>{ownBuildNumber() > 0 ? `설치된 빌드 #${ownBuildNumber()}` : '설치된 빌드 번호를 알 수 없어요(개발 빌드)'}</Text>
+        {upd ? <Text style={{ fontSize: 15, fontWeight: '700', color: t.text }}>{hasNewer(ownBuildNumber(), upd) ? `새 버전이 있어요 · 빌드 #${upd.n}` : `최신 빌드 #${upd.n}${ownBuildNumber() >= upd.n ? ' — 최신 버전이에요' : ''}`}</Text> : <Text style={{ fontSize: 12, color: t.faint }}>{updFail ? '확인하지 못했어요. 네트워크를 확인해 주세요.' : '아직 확인하지 않았어요.'}</Text>}
+        <Button title="새 버전 확인" onPress={async () => { setUpdFail(false); const l = await fetchLatestApk(); if (l) setUpd(l); else setUpdFail(true); }} />
+        <Button title="⬇️ 최신 APK 받기" onPress={() => void Linking.openURL(upd?.apkUrl ?? upd?.page ?? RELEASES_PAGE).catch(() => Alert.alert('열 수 없어요', '브라우저에서 GitHub 릴리스 페이지를 열어 주세요.'))} />
+        <Text style={{ fontSize: 12, color: t.faint }}>받은 APK 를 열어 설치하면 데이터는 그대로 유지돼요. 처음엔 설정에서 브라우저의 출처를 알 수 없는 앱 설치를 허용해야 해요.</Text>
       </Card>
 
       <Text style={{ textAlign: 'center', color: t.faint, fontSize: 12, marginTop: 12 }}>RoutineLog {Constants.expoConfig?.version ?? ''}</Text>
