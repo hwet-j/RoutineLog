@@ -150,3 +150,29 @@ d('운동 DB', () => {
     expect(back.exercises.some((e) => e.id === mine)).toBe(true);
   });
 });
+
+d('루틴 삭제 되돌리기', () => {
+  test('400일보다 오래된 기록까지 원래 id 로 모두 돌아온다', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const r = require('../src/db/repo') as typeof import('../src/db/repo');
+    const { db } = open();
+    const base = { name: '비타민', kind: 'supplement', detail: null, color: null, icon: null, schedule: 'daily', weekdays: 127, interval_days: null, weekly_count: null, start_date: '2024-01-01', end_date: null, daily_target: 1, unit: null, reminder: 1, nag_minutes: null, notify_style: null } as never;
+    const id = await r.insertRoutine(db, base, [{ time: '08:00', label: '아침' }]);
+    for (const date of ['2024-02-01', '2026-11-01']) await r.upsertLog(db, { routine_id: id, date, slot: '08:00', status: 'done' });
+    const before = await r.loadAll(db, '2026-12-01');
+    const logs = await r.listRoutineLogs(db, id);
+    await r.deleteRoutine(db, id);
+    await r.restoreRoutine(db, before.routines[0], before.times, logs);
+    const after = await r.loadAll(db, '2026-12-01');
+    expect(after.routines).toEqual(before.routines);
+    expect(after.times.map((t) => [t.routine_id, t.time, t.label])).toEqual([[id, '08:00', '아침']]);
+    expect((await r.listRoutineLogs(db, id)).map((l) => l.date).sort()).toEqual(['2024-02-01', '2026-11-01']);
+  });
+  test('예전 방식(새 id 로 만든 뒤 id 바꾸기)은 외래키 오류로 실패한다', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const r = require('../src/db/repo') as typeof import('../src/db/repo');
+    const { db, raw } = open();
+    const id = await r.insertRoutine(db, { name: 'x', kind: 'supplement', schedule: 'daily', weekdays: 127, start_date: '2024-01-01', daily_target: 1, reminder: 1 } as never, [{ time: '08:00', label: null }]);
+    expect(() => raw.prepare('UPDATE routines SET id = ? WHERE id = ?').run('r_old', id)).toThrow(/FOREIGN KEY/);
+  });
+});

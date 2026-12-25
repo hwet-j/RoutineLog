@@ -40,8 +40,7 @@ async function writeTimes(db: SQLiteDatabase, routineId: string, times: TimeInpu
   }
 }
 
-export async function insertRoutine(db: SQLiteDatabase, r: RoutineInput, times: TimeInput[], now: Date = new Date()): Promise<string> {
-  const id = uid('r');
+export async function insertRoutine(db: SQLiteDatabase, r: RoutineInput, times: TimeInput[], now: Date = new Date(), id: string = uid('r')): Promise<string> {
   await db.withTransactionAsync(async () => {
     const max = await db.getFirstAsync<{ m: number | null }>('SELECT MAX(sort) AS m FROM routines');
     await db.runAsync(
@@ -72,6 +71,15 @@ export async function deleteRoutine(db: SQLiteDatabase, id: string) {
     await db.runAsync('DELETE FROM routines WHERE id = ?', id);
   });
 }
+
+/** 삭제한 루틴을 원래 id 로 되살린다 (기록이 그 id 를 가리킨다). logs 는 삭제 전에 listRoutineLogs 로 읽어 둔 전체 기록 */
+export async function restoreRoutine(db: SQLiteDatabase, r: Routine, times: TimeInput[], logs: Log[]) {
+  await insertRoutine(db, r, times, new Date(r.created_at), r.id);
+  await db.withTransactionAsync(async () => { for (const l of logs) await restoreLog(db, l); });
+}
+
+/** 한 루틴의 모든 기록 (화면이 들고 있는 최근 400일보다 오래된 것도 포함) */
+export const listRoutineLogs = (db: SQLiteDatabase, routineId: string) => db.getAllAsync<Log>('SELECT * FROM logs WHERE routine_id = ?', routineId);
 
 /** 루틴을 복제 (이름 뒤에 "(복사)", 기록은 복제하지 않음) */
 export async function duplicateRoutine(db: SQLiteDatabase, r: Routine, times: RoutineTime[], now: Date = new Date()) {

@@ -4,7 +4,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { Alert, AppState, Platform } from 'react-native';
 
 import { getDb, getRecovery } from './db';
-import { deleteLog, deleteRoutine, insertRoutine, kvGet, kvSet, loadAll, restoreLog, setArchived, upsertLog, type LogInput } from './db/repo';
+import { deleteLog, deleteRoutine, listRoutineLogs, restoreRoutine, kvGet, kvSet, loadAll, restoreLog, setArchived, upsertLog, type LogInput } from './db/repo';
 import { DEFAULT_STYLE, isStyle } from './lib/channels';
 import { logicalNow, ymd } from './lib/dates';
 import type { Log, NotifyStyle, Routine, RoutineTime, Snapshot } from './lib/types';
@@ -200,25 +200,21 @@ export function RoutineProvider({ children }: { children: React.ReactNode }) {
 
   const removeRoutine = useCallback<Ctx['removeRoutine']>(async (r) => {
     const times = snap.times.filter((t) => t.routine_id === r.id);
-    const logs = snap.logs.filter((l) => l.routine_id === r.id);
-    await mutate((db) => deleteRoutine(db, r.id));
+    const logs = await mutate(async (db) => {
+      const all = await listRoutineLogs(db, r.id);
+      await deleteRoutine(db, r.id);
+      return all;
+    });
     showNotice({
       text: `루틴을 삭제했어요 · ${r.name}`,
       action: {
         label: '되돌리기',
         run: async () => {
-          await mutate(async (db) => {
-            const { id: _i, created_at: _c, ...rest } = r;
-            const newId = await insertRoutine(db, rest, times.map((t) => ({ time: t.time, label: t.label })), new Date(r.created_at));
-            // 원래 id 로 되돌린다 (기록이 이 id 를 가리키므로)
-            await db.runAsync('UPDATE routines SET id = ? WHERE id = ?', r.id, newId);
-            await db.runAsync('UPDATE routine_times SET routine_id = ? WHERE routine_id = ?', r.id, newId);
-            for (const l of logs) await restoreLog(db, l);
-          });
+          await mutate((db) => restoreRoutine(db, r, times, logs));
         },
       },
     });
-  }, [snap.times, snap.logs, mutate, showNotice]);
+  }, [snap.times, mutate, showNotice]);
 
   const archive = useCallback<Ctx['archive']>(async (r, v) => {
     await mutate((db) => setArchived(db, r.id, v));
