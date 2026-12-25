@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 에뮬레이터에서 앱을 설치·실행해 네이티브 DB 모듈과 제공자를 확인한다 (CI: .github/workflows/emulator-test.yml)
 # 확인: ① 앱이 죽지 않고 계속 실행 ② 로그에 치명적 오류(FATAL, UnsatisfiedLinkError) 없음
-#       ③ 제공자 호출이 셸(비서 앱이 아닌 호출자)에게는 forbidden ④ DB 파일이 만들어지고 스키마(user_version 2)·무결성·저널 모드가 맞음
+#       ③ 제공자 호출이 셸(비서 앱이 아닌 호출자)에게는 forbidden ④ DB 파일이 만들어지고 스키마(user_version 이 src/db/schema.ts 와 같음)·무결성·저널 모드가 맞음
 set -u
 PKG=com.hwetj.routinelog
 APK=android/app/build/outputs/apk/release/app-release.apk
@@ -57,10 +57,12 @@ def chk(name, cond, detail=''):
     global ok
     print(('PASS ' if cond else 'FAIL ') + name + ('' if cond else ' :: ' + str(detail)))
     ok = ok and cond
-chk('user_version == 2', uv == 2, uv)
+import re
+want = int(re.search(r'SCHEMA_VERSION = (\d+)', open('src/db/schema.ts', encoding='utf-8').read()).group(1))
+chk(f'user_version == {want}', uv == want, uv)
 chk('quick_check == ok', qc == 'ok', qc)
 chk('저널 모드가 WAL 이 아님(단일 연결)', jm.lower() != 'wal', jm)
-chk('테이블 생성', {'routines', 'routine_times', 'logs', 'kv'} <= set(tables), tables)
+chk('테이블 생성', {'routines', 'routine_times', 'logs', 'kv', 'exercises', 'workouts', 'workout_sets'} <= set(tables), tables)
 chk('logs_slot 부분 인덱스', bool(idx) and 'WHERE slot IS NOT NULL' in idx[0], idx)
 sys.exit(0 if ok else 1)
 PY

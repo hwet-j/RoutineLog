@@ -18,7 +18,7 @@ import { useTheme } from '../../theme';
 async function shareText(name: string, text: string, mime: string) {
   const f = new File(Paths.cache, name);
   f.create({ overwrite: true });
-  f.write(text);
+  await f.write(text);
   if (!(await Sharing.isAvailableAsync())) throw new Error('이 기기에서는 공유할 수 없어요');
   await Sharing.shareAsync(f.uri, { mimeType: mime, dialogTitle: name });
 }

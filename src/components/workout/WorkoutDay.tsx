@@ -188,7 +188,7 @@ export function WorkoutDay({ date }: { date: string }) {
       {(sets.length > 0 || w) && (
         <Card style={{ gap: 8 }}>
           <Text style={{ fontSize: 13, fontWeight: '800', color: t.sub }}>오늘 메모</Text>
-          <TextInput value={note} onChangeText={setNote} onBlur={() => { if ((w?.note ?? '') !== note.trim()) void saveNote(date, { note: note.trim() }); }} multiline placeholder="컨디션, 느낀 점…" placeholderTextColor={t.faint}
+          <TextInput value={note} onChangeText={setNote} maxLength={2000} onBlur={() => { if ((w?.note ?? '') !== note.trim()) void saveNote(date, { note: note.trim() }); }} multiline placeholder="컨디션, 느낀 점…" placeholderTextColor={t.faint}
             style={{ minHeight: 44, color: t.text, backgroundColor: t.input, borderRadius: 12, padding: 10, textAlignVertical: 'top' }} accessibilityLabel="운동 메모" />
           {w && <Button title="이 날 운동 기록 지우기" kind="danger" onPress={() => Alert.alert('이 날의 운동 기록을 모두 지울까요?', undefined, [{ text: '취소', style: 'cancel' }, { text: '지우기', style: 'destructive', onPress: () => void removeWorkoutOn(date) }])} />}
         </Card>

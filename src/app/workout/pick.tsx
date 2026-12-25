@@ -64,11 +64,11 @@ export default function PickExercise() {
         {results.map(row)}
         {results.length === 0 && <Text style={{ color: t.sub, textAlign: 'center', paddingVertical: 16 }}>찾는 종목이 없어요. 아래에서 직접 만들어 보세요.</Text>}
         {!making ? (
-          <Button title="새 종목 직접 만들기" kind="soft" icon="add" onPress={() => { setMaking(true); setName(text.trim()); }} />
+          <Button title="새 종목 직접 만들기" kind="soft" icon="add" onPress={() => { setMaking(true); setName(text.trim().slice(0, 80)); }} />
         ) : (
           <Card style={{ gap: 10 }}>
             <Text style={{ fontSize: 15, fontWeight: '800', color: t.text }}>새 종목</Text>
-            <TextInput value={name} onChangeText={setName} placeholder="종목 이름" placeholderTextColor={t.faint} accessibilityLabel="새 종목 이름"
+            <TextInput value={name} onChangeText={setName} maxLength={80} placeholder="종목 이름" placeholderTextColor={t.faint} accessibilityLabel="새 종목 이름"
               style={{ height: 44, borderRadius: 12, paddingHorizontal: 12, fontSize: 16, color: t.text, backgroundColor: t.input }} />
             <Text style={{ fontSize: 12, fontWeight: '700', color: t.sub }}>기구</Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>{EQUIPS.map((q) => <Chip key={q} small label={EQUIP_LABEL[q]} on={nEquip === q} onPress={() => setNEquip(q)} />)}</View>

@@ -134,7 +134,7 @@ function parseWorkouts(j: Record<string, unknown>): Pick<Backup, 'exercises' | '
     if (!(EQUIPS as string[]).includes(x.equip as string) || !(MUSCLES as string[]).includes(x.muscle as string)) throw new Error('종목의 기구·부위가 올바르지 않아요');
     const metric = x.metric ?? 'reps';
     if (metric !== 'reps' && metric !== 'seconds') throw new Error('종목 단위가 올바르지 않아요');
-    return { id, name: str(x.name, '종목 이름', 80), equip: x.equip as Exercise['equip'], muscle: x.muscle as Exercise['muscle'], metric, builtin: 0, archived: int(x.archived ?? 0, '보관', 0, 1) as 0 | 1, created_at: str(x.created_at, '생성 시각', 40) };
+    return { id, name: str(x.name, '종목 이름', 1000), equip: x.equip as Exercise['equip'], muscle: x.muscle as Exercise['muscle'], metric, builtin: 0, archived: int(x.archived ?? 0, '보관', 0, 1) as 0 | 1, created_at: str(x.created_at, '생성 시각', 40) };
   });
   const wIds = new Set<string>();
   const dates = new Set<string>();
@@ -146,7 +146,7 @@ function parseWorkouts(j: Record<string, unknown>): Pick<Backup, 'exercises' | '
     if (!isDate(x.date)) throw new Error('운동 날짜가 올바르지 않아요');
     if (dates.has(x.date)) throw new Error('같은 날짜의 운동이 중복돼요');
     dates.add(x.date);
-    return { id, date: x.date, title: optStr(x.title, '운동 제목', 100), note: optStr(x.note, '운동 메모', 2000), created_at: str(x.created_at, '생성 시각', 40) };
+    return { id, date: x.date, title: optStr(x.title, '운동 제목', 100), note: optStr(x.note, '운동 메모', 100000), created_at: str(x.created_at, '생성 시각', 40) };
   });
   const sIds = new Set<string>();
   const workoutSets: WorkoutSet[] = rawS.map((x) => {

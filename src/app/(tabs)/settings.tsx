@@ -92,7 +92,17 @@ export default function SettingsScreen() {
       <Card style={{ gap: 10 }}>
         <Text style={{ fontSize: 13, color: t.sub }}>{ownBuildNumber() > 0 ? `설치된 빌드 #${ownBuildNumber()}` : '설치된 빌드 번호를 알 수 없어요(개발 빌드)'}</Text>
         {upd ? <Text style={{ fontSize: 15, fontWeight: '700', color: t.text }}>{hasNewer(ownBuildNumber(), upd) ? `새 버전이 있어요 · 빌드 #${upd.n}` : `최신 빌드 #${upd.n}${ownBuildNumber() >= upd.n ? ' — 최신 버전이에요' : ''}`}</Text> : <Text style={{ fontSize: 12, color: t.faint }}>{updFail ? '확인하지 못했어요. 네트워크를 확인해 주세요.' : '아직 확인하지 않았어요.'}</Text>}
-        <Button title="새 버전 확인" onPress={async () => { setUpdFail(false); const l = await fetchLatestApk(); if (l) setUpd(l); else setUpdFail(true); }} />
+        <Button title="새 버전 확인" onPress={async () => {
+          setUpdFail(false);
+          const l = await fetchLatestApk();
+          if (!l) { setUpdFail(true); return Alert.alert('확인하지 못했어요', '인터넷 연결을 확인하고 다시 눌러 주세요.'); }
+          setUpd(l);
+          if (!hasNewer(ownBuildNumber(), l)) return Alert.alert('최신 버전이에요', `최신 빌드 #${l.n}`);
+          Alert.alert('새 버전이 있어요', `빌드 #${l.n} 을 받을 수 있어요.`, [
+            { text: '나중에', style: 'cancel' },
+            { text: 'APK 받기', onPress: () => { Linking.openURL(l.apkUrl ?? l.page ?? RELEASES_PAGE).catch(() => {}); } },
+          ]);
+        }} />
         <Button title="⬇️ 최신 APK 받기" onPress={() => void Linking.openURL(upd?.apkUrl ?? upd?.page ?? RELEASES_PAGE).catch(() => Alert.alert('열 수 없어요', '브라우저에서 GitHub 릴리스 페이지를 열어 주세요.'))} />
         <Text style={{ fontSize: 12, color: t.faint }}>받은 APK 를 열어 설치하면 데이터는 그대로 유지돼요. 처음엔 설정에서 브라우저의 출처를 알 수 없는 앱 설치를 허용해야 해요.</Text>
       </Card>
