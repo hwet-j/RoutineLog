@@ -11,6 +11,8 @@ import { addDays, fmtDateKo, isDate } from '../../lib/dates';
 import { dayPlan, progress, weekDoneDays, type PlanEntry } from '../../lib/schedule';
 import { getDb } from '../../db';
 import { kvGet } from '../../db/repo';
+import { AutoBackupWarning } from '../../components/AutoBackupRunner';
+import { autoStore } from '../../lib/autoBackupRun';
 import { backupDue } from '../../lib/backupDue';
 import { useRoutines } from '../../store';
 import { useTheme } from '../../theme';
@@ -89,6 +91,7 @@ export default function TodayScreen() {
             <Ionicons name="chevron-forward" size={24} color={t.text} />
           </Pressable>
         </View>
+        <AutoBackupWarning store={autoStore} onPress={() => router.push('/settings/backup')} />
         {lastBackup !== undefined && backupDue(lastBackup, routines.length, today) && (
           <Pressable onPress={() => router.push('/settings/backup')} accessibilityRole="button" style={{ backgroundColor: t.card, borderRadius: 14, padding: 14 }}>
             <Text style={{ color: t.primary, fontWeight: '700' }}>{lastBackup ? '백업한 지 30일이 넘었어요' : '아직 백업한 적이 없어요'} · 눌러서 백업</Text>
