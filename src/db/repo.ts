@@ -14,6 +14,11 @@ export async function kvSet(db: SQLiteDatabase, key: string, value: string) {
   await db.runAsync('INSERT OR REPLACE INTO kv(key, value) VALUES(?, ?)', key, value);
 }
 
+/** 이 연결에서 지금까지 바뀐 행 수. 앱과 비서 제공자가 연결 하나를 함께 쓰므로, 그대로면 다시 읽을 것이 없다 */
+export async function dbVersion(db: SQLiteDatabase): Promise<number> {
+  return (await db.getFirstAsync<{ n: number }>('SELECT total_changes() AS n'))?.n ?? 0;
+}
+
 /** 화면이 쓰는 전체 데이터. 기록은 최근 400일만 메모리에 올린다 (그 이전은 listLogs 로 따로 조회) */
 export async function loadAll(db: SQLiteDatabase, today: string): Promise<Snapshot> {
   const since = addDays(today, -400);

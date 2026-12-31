@@ -28,6 +28,16 @@ export function isDueOn(r: Routine, date: string): boolean {
   }
 }
 
+/** 날짜별 기록 묶음. 여러 날을 셀 때 날마다 전체 기록을 훑지 않게 한다 */
+export function logsByDate(logs: Log[]): Map<string, Log[]> {
+  const m = new Map<string, Log[]>();
+  for (const l of logs) { const a = m.get(l.date); if (a) a.push(l); else m.set(l.date, [l]); }
+  return m;
+}
+
+/** 'HH:MM' 순서 (글자 그대로 견준다. localeCompare 는 기기에서 훨씬 느리다) */
+export const byTime = (a: { time: string }, b: { time: string }) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0);
+
 export type SlotStatus = 'done' | 'skipped' | 'pending' | 'overdue';
 
 export interface PlanEntry {
@@ -59,7 +69,7 @@ export function dayPlan(routines: Routine[], times: RoutineTime[], logs: Log[], 
   for (const r of routines) {
     if (!isDueOn(r, date)) continue;
     const rl = logs.filter((l) => l.routine_id === r.id && l.date === date);
-    const ts = times.filter((t) => t.routine_id === r.id).sort((a, b) => a.time.localeCompare(b.time));
+    const ts = times.filter((t) => t.routine_id === r.id).sort(byTime);
     const past = date < today;
     if (r.kind === 'habit') {
       const doneCount = rl.filter((l) => l.status === 'done').reduce((s, l) => s + l.count, 0);

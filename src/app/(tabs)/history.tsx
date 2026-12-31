@@ -8,8 +8,10 @@ import { Chip, Empty, Field, Title } from '../../components/ui';
 import { getDb } from '../../db';
 import { listLogs } from '../../db/repo';
 import { addDays, fmtDateKo, fmtTimeKo, hhmm } from '../../lib/dates';
+import { logsByDate } from '../../lib/schedule';
 import { cell, dayRatio } from '../../lib/stats';
 import { KIND_ICON, type Log } from '../../lib/types';
+import { useWhileFocused } from '../../components/useWhileFocused';
 import { useRoutines } from '../../store';
 import { useTheme } from '../../theme';
 
@@ -20,7 +22,7 @@ const RANGES: { id: '7' | '30' | '90' | 'all'; label: string; days: number | nul
 export default function HistoryScreen() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
-  const { routines, times, logs, today, nowTime, routineById } = useRoutines();
+  const { routines, times, logs, today, nowTime, routineById } = useWhileFocused(useRoutines());
   const [routineId, setRoutineId] = useState<string | null>(null);
   const [text, setText] = useState('');
   const [debounced, setDebounced] = useState('');
@@ -57,9 +59,11 @@ export default function HistoryScreen() {
   }, [rows]);
 
   const sel = routineId ? routineById.get(routineId) : undefined;
+  const byDate = useMemo(() => logsByDate(sel ? logs.filter((l) => l.routine_id === sel.id) : logs), [logs, sel]);
   const ratio = (d: string) => {
+    const logs = byDate.get(d) ?? [];
     if (sel) {
-      const c = cell(sel, times, logs.filter((l) => l.routine_id === sel.id), d, today, nowTime);
+      const c = cell(sel, times, logs, d, today, nowTime);
       return c.state === 'none' || c.state === 'future' ? null : c.ratio;
     }
     return dayRatio(routines, times, logs, d, today, nowTime);

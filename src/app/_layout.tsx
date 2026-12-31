@@ -8,7 +8,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { AutoBackupRunner } from '../components/AutoBackupRunner';
 import { autoBackup } from '../lib/autoBackupRun';
 import { ACTION_DONE } from '../notify';
-import { RoutineProvider, useRoutines } from '../store';
+import { RoutineProvider, useNotice, useRoutines } from '../store';
 import { WorkoutProvider } from '../workoutStore';
 import { useTheme } from '../theme';
 
@@ -26,7 +26,8 @@ Notifications.setNotificationHandler({
 function NoticeBar() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
-  const { notice, clearNotice } = useRoutines();
+  const notice = useNotice();
+  const { clearNotice } = useRoutines();
   if (!notice) return null;
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', left: 16, right: 16, bottom: insets.bottom + 76 }}>

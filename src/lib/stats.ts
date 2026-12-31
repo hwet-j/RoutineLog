@@ -1,5 +1,5 @@
 import { addDays, at, dayDiff, toMin, weekdayIndex, weekStart } from './dates';
-import { dayPlan, isDueOn, progress, weekDoneDays, type PlanEntry } from './schedule';
+import { dayPlan, isDueOn, logsByDate, progress, weekDoneDays, type PlanEntry } from './schedule';
 import type { Log, Routine, RoutineTime } from './types';
 
 const LATE_MIN = 60;
@@ -44,9 +44,10 @@ export function adherence(r: Routine, times: RoutineTime[], logs: Log[], from: s
     return { scheduled, done, skipped, missed, late, timed, rate: scheduled ? done / scheduled : null, lateRate: null };
   }
   const end = to < today ? to : today;
+  const byDate = logsByDate(mine);
   for (let d = from; d <= end; d = addDays(d, 1)) {
     if (!isDueOn(r, d)) continue;
-    const plan = dayPlan([r], times, mine.filter((l) => l.date === d), d, today, nowHHMM);
+    const plan = dayPlan([r], times, (byDate.get(d) ?? []), d, today, nowHHMM);
     for (const e of plan) {
       if (e.status === 'pending') continue;
       scheduled++;
@@ -72,9 +73,10 @@ export function weekdayPattern(r: Routine, times: RoutineTime[], logs: Log[], to
   const out = Array.from({ length: 7 }, () => ({ due: 0, done: 0 }));
   const mine = logs.filter((l) => l.routine_id === r.id);
   const from = addDays(today, -weeks * 7 + 1);
+  const byDate = logsByDate(mine);
   for (let d = from; d <= today; d = addDays(d, 1)) {
     if (!isDueOn(r, d) || r.schedule === 'weekly_count') continue;
-    const plan = dayPlan([r], times, mine.filter((l) => l.date === d), d, today, nowHHMM).filter((e) => e.status !== 'pending' && e.status !== 'skipped');
+    const plan = dayPlan([r], times, (byDate.get(d) ?? []), d, today, nowHHMM).filter((e) => e.status !== 'pending' && e.status !== 'skipped');
     if (!plan.length) continue;
     const i = weekdayIndex(d);
     out[i].due++;
@@ -93,14 +95,14 @@ export interface HeatCell {
 
 /** 월요일 시작 주 단위 히트맵. 마지막 주는 오늘이 속한 주(일요일까지, 미래 칸은 future) */
 export function heatmap(r: Routine, times: RoutineTime[], logs: Log[], today: string, nowHHMM: string, weeks = 12): HeatCell[][] {
-  const mine = logs.filter((l) => l.routine_id === r.id);
+  const byDate = logsByDate(logs.filter((l) => l.routine_id === r.id));
   const first = addDays(weekStart(today), -(weeks - 1) * 7);
   const cols: HeatCell[][] = [];
   for (let w = 0; w < weeks; w++) {
     const col: HeatCell[] = [];
     for (let i = 0; i < 7; i++) {
       const date = addDays(first, w * 7 + i);
-      col.push(cell(r, times, mine, date, today, nowHHMM));
+      col.push(cell(r, times, byDate.get(date) ?? [], date, today, nowHHMM));
     }
     cols.push(col);
   }

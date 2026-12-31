@@ -4,9 +4,10 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { Alert, AppState, Platform } from 'react-native';
 
 import { getDb, getRecovery } from './db';
-import { deleteLog, deleteRoutine, listRoutineLogs, restoreRoutine, kvGet, kvSet, loadAll, restoreLog, setArchived, upsertLog, type LogInput } from './db/repo';
+import { deleteLog, deleteRoutine, listRoutineLogs, restoreRoutine, kvGet, kvSet, dbVersion, loadAll, restoreLog, setArchived, upsertLog, type LogInput } from './db/repo';
 import { DEFAULT_STYLE, isStyle } from './lib/channels';
 import { logicalNow, ymd } from './lib/dates';
+import { reuseTables } from './lib/reuse';
 import type { Log, NotifyStyle, Routine, RoutineTime, Snapshot } from './lib/types';
 import { cancelSlot, ensureChannels, reschedule } from './notify';
 
@@ -34,7 +35,6 @@ interface Ctx extends Snapshot {
   /** 하루 시작 시각을 반영한 오늘(YYYY-MM-DD)과 시각('HH:MM', 새벽은 24 이상) */
   today: string;
   nowTime: string;
-  now: Date;
   routineById: Map<string, Routine>;
   timesOf(routineId: string): RoutineTime[];
   mutate<T>(fn: (db: SQLiteDatabase) => Promise<T>): Promise<T>;
@@ -48,7 +48,6 @@ interface Ctx extends Snapshot {
   removeLog(l: Log): Promise<void>;
   removeRoutine(r: Routine): Promise<void>;
   archive(r: Routine, v: boolean): Promise<void>;
-  notice: Notice | null;
   showNotice(n: Notice): void;
   clearNotice(): void;
 }
@@ -56,10 +55,15 @@ interface Ctx extends Snapshot {
 const EMPTY: Snapshot = { routines: [], times: [], logs: [] };
 const C = createContext<Ctx>(null as never);
 export const useRoutines = () => useContext(C);
+/** 안내 바는 따로 둔다. 안내가 뜨고 사라질 때 모든 화면이 다시 그려지지 않게 한다 */
+const N = createContext<Notice | null>(null);
+export const useNotice = () => useContext(N);
 
 export function RoutineProvider({ children }: { children: React.ReactNode }) {
   const [snap, setSnap] = useState<Snapshot>(EMPTY);
   const [ready, setReady] = useState(false);
+  /** 앱으로 돌아온 횟수. 데이터가 그대로여도 그 사이 알림 권한을 허용했을 수 있으니 알림은 다시 예약한다 */
+  const [woke, setWoke] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [settings, setSettings] = useState<Settings>(DEFAULTS);
   const [now, setNow] = useState(() => new Date());
@@ -69,6 +73,18 @@ export function RoutineProvider({ children }: { children: React.ReactNode }) {
   const { today, time: nowTime } = useMemo(() => logicalNow(now, settings.dayStart), [now, settings.dayStart]);
 
   const recoveryShown = useRef(false);
+  const loaded = useRef({ day: '', version: -1 });
+
+  /** 마지막으로 읽은 뒤 바뀐 것이 있을 때만 다시 읽는다. 날짜가 바뀌면 읽는 범위가 달라지므로 새로 읽는다 */
+  const reload = useCallback(async (db: SQLiteDatabase, at = new Date()) => {
+    const day = ymd(at);
+    const version = await dbVersion(db);
+    const last = loaded.current;
+    if (last.day === day && last.version === version) return;
+    const next = await loadAll(db, day);
+    loaded.current = { day, version };
+    setSnap((prev) => reuseTables(prev, next));
+  }, []);
 
   const load = useCallback(async () => {
     const db = await getDb();
@@ -87,21 +103,22 @@ export function RoutineProvider({ children }: { children: React.ReactNode }) {
       nagDefault: nag && Number(nag) > 0 ? Number(nag) : null,
       exactAlarm: exact === '1',
     };
-    setSettings(s);
+    setSettings((p) => (p.dayStart === s.dayStart && p.notifyStyle === s.notifyStyle && p.nagDefault === s.nagDefault && p.exactAlarm === s.exactAlarm ? p : s));
     const n = new Date();
     setNow(n);
-    setSnap(await loadAll(db, ymd(n)));
-  }, []);
+    await reload(db, n);
+  }, [reload]);
 
   const sync = useCallback(async () => {
     try {
-      await ensureChannels();
+      void ensureChannels().catch(() => {}); // 알림 채널을 만드는 동안 화면을 기다리게 하지 않는다
       await load();
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setReady(true);
+      setWoke((n) => n + 1);
     }
   }, [load]);
 
@@ -126,19 +143,18 @@ export function RoutineProvider({ children }: { children: React.ReactNode }) {
       void reschedule(snap, { defaultStyle: settings.notifyStyle, exact: settings.exactAlarm }).catch(() => {});
     }, 800);
     return () => clearTimeout(h);
-  }, [ready, snap, settings.notifyStyle, settings.exactAlarm]);
+  }, [ready, snap, settings.notifyStyle, settings.exactAlarm, woke]);
 
   const refresh = useCallback(async () => {
-    const db = await getDb();
-    setSnap(await loadAll(db, ymd(new Date())));
-  }, []);
+    await reload(await getDb());
+  }, [reload]);
 
   const mutate = useCallback(async <T,>(fn: (db: SQLiteDatabase) => Promise<T>): Promise<T> => {
     const db = await getDb();
     const r = await fn(db);
-    setSnap(await loadAll(db, ymd(new Date())));
+    await reload(db);
     return r;
-  }, []);
+  }, [reload]);
 
   const setSetting = useCallback(async <K extends keyof Settings>(key: K, value: Settings[K]) => {
     const db = await getDb();
@@ -222,11 +238,11 @@ export function RoutineProvider({ children }: { children: React.ReactNode }) {
   }, [mutate, showNotice]);
 
   const value = useMemo<Ctx>(() => ({
-    ...snap, ready, error, settings, setSetting, today, nowTime, now,
+    ...snap, ready, error, settings, setSetting, today, nowTime,
     routineById: new Map(snap.routines.map((r) => [r.id, r])),
     timesOf: (id: string) => snap.times.filter((t) => t.routine_id === id),
-    mutate, refresh, checkSlot, uncheckSlot, habitAdd, habitRemove, removeLog, removeRoutine, archive, notice, showNotice, clearNotice,
-  }), [snap, ready, error, settings, setSetting, today, nowTime, now, mutate, refresh, checkSlot, uncheckSlot, habitAdd, habitRemove, removeLog, removeRoutine, archive, notice, showNotice, clearNotice]);
+    mutate, refresh, checkSlot, uncheckSlot, habitAdd, habitRemove, removeLog, removeRoutine, archive, showNotice, clearNotice,
+  }), [snap, ready, error, settings, setSetting, today, nowTime, mutate, refresh, checkSlot, uncheckSlot, habitAdd, habitRemove, removeLog, removeRoutine, archive, showNotice, clearNotice]);
 
-  return <C.Provider value={value}>{children}</C.Provider>;
+  return <C.Provider value={value}><N.Provider value={notice}>{children}</N.Provider></C.Provider>;
 }

@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import React, { useMemo } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
@@ -12,14 +12,15 @@ import { dayPlan, progress } from '../../lib/schedule';
 import { adherence } from '../../lib/stats';
 import { streaks } from '../../lib/streak';
 import { KIND_ICON } from '../../lib/types';
+import { useWhileFocused } from '../../components/useWhileFocused';
 import { useRoutines } from '../../store';
 import { useTheme } from '../../theme';
 
 export default function StatsScreen() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
-  const { routines, times, logs, today, nowTime } = useRoutines();
-  const active = routines.filter((r) => !r.archived);
+  const { routines, times, logs, today, nowTime } = useWhileFocused(useRoutines());
+  const active = useMemo(() => routines.filter((r) => !r.archived), [routines]);
 
   const rows = useMemo(() => active.map((r) => {
     const ts = times.filter((x) => x.routine_id === r.id);
