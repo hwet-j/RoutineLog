@@ -36,6 +36,7 @@ let mockParams: Record<string, string> = {};
 
 jest.mock('../src/store', () => ({ useRoutines: () => mockStore, RoutineProvider: ({ children }: { children: React.ReactNode }) => children }));
 jest.mock('expo-router', () => ({
+  useIsFocused: () => true,
   router: { push: jest.fn(), back: jest.fn(), setParams: jest.fn(), navigate: jest.fn(), dismissTo: jest.fn() },
   useLocalSearchParams: () => mockParams,
   useFocusEffect: (cb: () => void) => { require('react').useEffect(cb, []); },

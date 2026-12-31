@@ -1,9 +1,11 @@
 import * as Haptics from 'expo-haptics';
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import { getDb } from './db';
+import { dbVersion } from './db/repo';
 import { addExercise, addSet, archiveExercise, deleteSet, deleteWorkout, ensureWorkout, loadWorkoutData, moveWorkout, removeExerciseFromWorkout, setWorkoutNote, updateSet, type WorkoutData } from './db/workoutRepo';
+import { reuseTables } from './lib/reuse';
 import type { Equip, Exercise, Metric, Muscle, Workout, WorkoutSet } from './lib/workout';
 import { useRoutines } from './store';
 
@@ -39,9 +41,15 @@ export function WorkoutProvider({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, string[]>>({});
 
+  const loaded = useRef({ day: '', version: -1 });
   const reloadWorkouts = useCallback(async () => {
     try {
-      setData(await loadWorkoutData(await getDb(), today));
+      const db = await getDb();
+      const version = await dbVersion(db);
+      if (loaded.current.day === today && loaded.current.version === version) return; // 바뀐 것이 없다
+      const next = await loadWorkoutData(db, today);
+      loaded.current = { day: today, version };
+      setData((prev) => reuseTables(prev, next));
     } finally {
       setReady(true);
     }

@@ -50,7 +50,7 @@ export function buildPlan(opts: {
   const out: PlanItem[] = [];
   for (const r of routines) {
     if (r.archived || !r.reminder) continue;
-    const ts = times.filter((t) => t.routine_id === r.id).sort((a, b) => a.time.localeCompare(b.time));
+    const ts = times.filter((t) => t.routine_id === r.id).sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0));
     if (!ts.length) continue;
     const mine = logs.filter((l) => l.routine_id === r.id);
     const style = effectiveStyle(r.notify_style, opts.defaultStyle);

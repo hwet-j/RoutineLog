@@ -1,5 +1,5 @@
 import { addDays, ymd, weekStart } from './dates';
-import { dayPlan, isDueOn, weekDoneDays } from './schedule';
+import { dayPlan, isDueOn, logsByDate, weekDoneDays } from './schedule';
 import type { Log, Routine, RoutineTime } from './types';
 
 export interface Streak {
@@ -46,15 +46,15 @@ export function streaks(r: Routine, times: RoutineTime[], logs: Log[], today: st
     }
     return { current: run, longest, unit: 'week' };
   }
-  const byDate = new Map<string, Log[]>();
-  for (const l of mine) byDate.set(l.date, [...(byDate.get(l.date) ?? []), l]);
+  const byDate = logsByDate(mine);
+  const ts = times.filter((t) => t.routine_id === r.id);
   let d = r.start_date;
   const floor = addDays(today, -MAX_BACK_DAYS);
   if (d < floor) d = floor;
   let run = 0, longest = 0;
   for (; d <= today; d = addDays(d, 1)) {
     if (!isDueOn(r, d)) continue;
-    const ok = dayComplete(r, times, byDate, d);
+    const ok = dayComplete(r, ts, byDate, d);
     if (ok) {
       run++;
       longest = Math.max(longest, run);
