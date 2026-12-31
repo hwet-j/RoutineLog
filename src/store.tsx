@@ -62,6 +62,8 @@ export const useNotice = () => useContext(N);
 export function RoutineProvider({ children }: { children: React.ReactNode }) {
   const [snap, setSnap] = useState<Snapshot>(EMPTY);
   const [ready, setReady] = useState(false);
+  /** 앱으로 돌아온 횟수. 데이터가 그대로여도 그 사이 알림 권한을 허용했을 수 있으니 알림은 다시 예약한다 */
+  const [woke, setWoke] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [settings, setSettings] = useState<Settings>(DEFAULTS);
   const [now, setNow] = useState(() => new Date());
@@ -116,6 +118,7 @@ export function RoutineProvider({ children }: { children: React.ReactNode }) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setReady(true);
+      setWoke((n) => n + 1);
     }
   }, [load]);
 
@@ -140,7 +143,7 @@ export function RoutineProvider({ children }: { children: React.ReactNode }) {
       void reschedule(snap, { defaultStyle: settings.notifyStyle, exact: settings.exactAlarm }).catch(() => {});
     }, 800);
     return () => clearTimeout(h);
-  }, [ready, snap, settings.notifyStyle, settings.exactAlarm]);
+  }, [ready, snap, settings.notifyStyle, settings.exactAlarm, woke]);
 
   const refresh = useCallback(async () => {
     await reload(await getDb());

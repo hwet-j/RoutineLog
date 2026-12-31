@@ -47,6 +47,18 @@ jest.mock('expo-haptics', () => ({ impactAsync: async () => {}, ImpactFeedbackSt
   expect(await active()).toEqual([0, 0]);
   expect(renders).toBe(n);
 
+  // 알림 권한을 나중에 허용하고 돌아오면, 기록이 그대로여도 알림은 다시 예약해야 한다
+  const { reschedule } = require('../src/notify');
+  jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick', 'queueMicrotask'] });
+  await active();
+  await act(async () => { jest.advanceTimersByTime(1000); });
+  reschedule.mockClear();
+  expect(await active()).toEqual([0, 0]);
+  await act(async () => { jest.advanceTimersByTime(1000); });
+  expect(reschedule).toHaveBeenCalledTimes(1);
+  expect(renders).toBe(n);
+  jest.useRealTimers();
+
   const sets = w.sets;
   add('2');
   expect(await active()).toEqual([1, 1]);
